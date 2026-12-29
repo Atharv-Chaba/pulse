@@ -48,11 +48,11 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
  * Local changes are stamped and announced (cloud sync listens); remote merges are neither.
  * Background changes (health sync) upload too, but don't count as the user's latest edit.
  */
-function set(update: Partial<State> | ((s: State) => Partial<State>), opts: { remote?: boolean; background?: boolean } = {}) {
+function set(update: Partial<State> | ((s: State) => Partial<State>), opts: { remote?: boolean; background?: boolean; /** The patch is everything: keep nothing of what was here. */ whole?: boolean } = {}) {
   const patch = typeof update === 'function' ? update(state) : update;
   const at = Date.now();
   state = {
-    ...state,
+    ...(opts.whole ? seedState({ sample: false }) : state),
     ...patch,
     ...(opts.remote || opts.background ? null : { savedAt: at }),
     ...(!opts.remote && 'activeWorkout' in patch ? { activeAt: at } : null),
@@ -216,7 +216,8 @@ export function mergeStates(localCopy: State, remoteCopy: State, base?: SyncBase
   const synced = (s: State) => s.healthLink?.lastSync ?? 0;
   const healthFrom = synced(older) > synced(newer) ? older : newer;
   // Answers and targets come from the copy that changed them last, whatever else it did since.
-  const planFrom = (older.profileAt ?? 0) > (newer.profileAt ?? 0) || (older.profile && !newer.profile) ? older : newer;
+  // A copy with no answers never replaces one that has them, whatever its clock says.
+  const planFrom = !older.profile !== !newer.profile ? (older.profile ? older : newer) : (older.profileAt ?? 0) > (newer.profileAt ?? 0) ? older : newer;
   const linkFrom = (older.linkAt ?? 0) > (newer.linkAt ?? 0) ? older : newer;
   const sameLink = older.healthLink && newer.healthLink && older.healthLink.provider === newer.healthLink.provider;
 
@@ -261,14 +262,15 @@ export const sync = {
    */
   attach(accountId: string, remote: State | null) {
     const local = state.accountId === accountId || state.accountId === null ? withoutSamples(state) : seedState({ sample: false });
-    const base = { ...local, accountId };
+    // Clocks left with nothing to date (by versions before this one, at sign-out) must not win a merge.
+    const base = { ...local, accountId, activeAt: local.activeWorkout || state.accountId === accountId ? local.activeAt : 0, linkAt: local.healthLink || state.accountId === accountId ? local.linkAt : 0 };
     const next = remote ? mergeStates(base, { ...seedState({ sample: false }), ...remote, accountId }) : base;
-    set(next, { remote: true });
+    set(next, { remote: true, whole: true });
     syncBase = remote ? { waterMl: remote.waterMl ?? {}, weights: remote.weights ?? [] } : null;
   },
   /** Fills this device with the demo person's data. Nothing in demo mode is uploaded. */
   startDemo() {
-    set(demoState(), { remote: true });
+    set(demoState(), { remote: true, whole: true });
     syncBase = null;
   },
   applyRemote(remote: State) {
@@ -282,7 +284,7 @@ export const sync = {
   },
   /** Signs out: this device keeps nothing of the account's data. */
   detach() {
-    set(seedState({ sample: false }), { remote: true });
+    set(seedState({ sample: false }), { remote: true, whole: true });
     syncBase = null;
   },
 };
