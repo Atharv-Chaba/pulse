@@ -1,9 +1,9 @@
-// Design tokens. Glass theme: screens are transparent over a fixed ambient backdrop
+// Design tokens. Graphite with one electric-cobalt accent. Glass theme: screens are transparent over a fixed ambient backdrop
 // (components/backdrop.tsx); surfaces are dark, translucent and blurred, so text keeps
 // strong contrast while the backdrop's colour shows through at the edges.
 export const colors = {
   /** Solid base under the ambient backdrop. */
-  base: '#06080B',
+  base: '#07090D',
   /** Screen backgrounds stay transparent so the backdrop shows through. */
   bg: 'transparent',
   /** Glass panel fill, layered over a backdrop blur. */
@@ -21,18 +21,23 @@ export const colors = {
   textSoft: '#C9D1DC',
   muted: '#9AA4B2',
   faint: '#8A94A3',
-  accent: '#C8F560',
-  onAccent: '#0B0D10',
-  calories: '#FF8A5B',
-  protein: '#6CB6FF',
-  carbs: '#FFB25B',
-  fat: '#F28FB0',
-  good: '#8EE3B0',
-  sleep: '#B69CFF',
-  coachBg: 'rgba(30, 64, 46, 0.42)',
-  coachText: '#D7E8DE',
-  coachLine: 'rgba(142, 227, 176, 0.22)',
-  doneRow: 'rgba(200, 245, 96, 0.12)',
+  /** Accent for text, icons, rings and lines on dark. */
+  accent: '#6AA1FF',
+  /** Solid accent fill for the main action; white text sits on it. */
+  accentFill: '#2B62E3',
+  accentTint: 'rgba(106, 161, 255, 0.16)',
+  onAccent: '#FFFFFF',
+  calories: '#FF8A5C',
+  protein: '#2FC6B4',
+  water: '#5CC8F2',
+  carbs: '#F2B84B',
+  fat: '#F0839F',
+  good: '#6FD6A0',
+  sleep: '#B79BFF',
+  coachBg: 'rgba(30, 48, 88, 0.42)',
+  coachText: '#D8E2F3',
+  coachLine: 'rgba(106, 161, 255, 0.24)',
+  doneRow: 'rgba(106, 161, 255, 0.14)',
 } as const;
 
 /** Backdrop blur strength (expo-blur intensity, 0–100). */

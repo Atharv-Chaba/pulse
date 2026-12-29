@@ -4,10 +4,12 @@ import { Alert, Animated, Platform, Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Bar, Button, Card, Row, Screen, T } from '@/components/ui';
+import { confirmThen } from '@/lib/confirm';
 import { fmtNum, fromKey } from '@/lib/dates';
 import { actions, doneSets, previousSetsFor, upNext, useStore, workoutVolume } from '@/store';
 import { templateExercises } from '@/store/templates';
 import { exerciseByName } from '@/lib/exercises';
+import type { Workout } from '@/store/types';
 import { colors, fonts, radius } from '@/theme/tokens';
 
 const REST_SECONDS = 90;
@@ -55,7 +57,7 @@ function DoneCheck({ done, label, onPress }: { done: boolean; label: string; onP
           borderRadius: radius.inner - 4,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: done ? colors.accent : 'transparent',
+          backgroundColor: done ? colors.accentFill : 'transparent',
           borderWidth: done ? 0 : 1,
           borderColor: 'rgba(255, 255, 255, 0.2)',
           transform: [{ scale }],
@@ -63,6 +65,40 @@ function DoneCheck({ done, label, onPress }: { done: boolean; label: string; onP
         <Icon name="check" size={18} color={done ? colors.onAccent : '#5C6673'} strokeWidth={2.4} />
       </Animated.View>
     </Pressable>
+  );
+}
+
+/** A finished workout: tap for its exercises and to remove it. */
+function PastWorkout({ w }: { w: Workout }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card style={{ gap: 10 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 44, justifyContent: 'center', gap: 4 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T v="strong" style={{ flex: 1 }}>{w.name}</T>
+          <T v="small">{fromKey(w.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</T>
+        </Row>
+        <T v="small">{doneSets(w)} sets · {fmtNum(workoutVolume(w))} kg volume{open && w.by === 'claude' ? ' · Added by Claude' : ''}</T>
+      </Pressable>
+      {open && (
+        <>
+          <View style={{ gap: 8 }}>
+            {w.exercises.map((e, i) => {
+              const unit = e.unit === 'sec' ? ' s' : e.unit === 'min' ? ' min' : '';
+              return (
+                <Row key={i} style={{ alignItems: 'flex-start' }}>
+                  <T style={{ flex: 1, fontSize: 13 }}>{e.name}</T>
+                  <T v="small" style={{ flex: 1, textAlign: 'right', fontSize: 13 }}>
+                    {e.sets.filter((x) => x.done).map((x) => (x.kg ? `${x.kg}×${x.reps}` : `${x.reps}${unit}`)).join(', ')}
+                  </T>
+                </Row>
+              );
+            })}
+          </View>
+          <Button title="Remove workout" kind="ghost" onPress={() => confirmThen(`Remove ${w.name}?`, 'Its sets no longer count toward your progress.', 'Remove', () => actions.removeEntry(w.id))} />
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -99,13 +135,7 @@ export default function TrainScreen() {
         </Card>
         {recent.length > 0 && <T v="strong" style={{ paddingHorizontal: 4, marginTop: 6 }}>Recent workouts</T>}
         {recent.map((r) => (
-          <Card key={r.id} style={{ gap: 4 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T v="strong">{r.name}</T>
-              <T v="small">{fromKey(r.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</T>
-            </Row>
-            <T v="small">{doneSets(r)} sets · {fmtNum(workoutVolume(r))} kg volume</T>
-          </Card>
+          <PastWorkout key={r.id} w={r} />
         ))}
       </Screen>
     );

@@ -18,7 +18,13 @@ function upgrade(s: State): State {
   const profile = s.profile ? upgradeProfile(s.profile as unknown as Record<string, unknown>) : null;
   // Programs from before setup v2 stored exercises as tuples; rebuild them from the profile.
   const oldProgram = s.program?.some((d) => d.exercises.some((e) => Array.isArray(e)));
-  return { ...s, profile, program: oldProgram ? (profile ? buildProgram(profile) : null) : s.program };
+  return {
+    ...s,
+    removed: Array.isArray(s.removed) ? s.removed : [],
+    activeAt: s.activeAt ?? s.activeWorkout?.startedAt ?? 0,
+    profile,
+    program: oldProgram ? (profile ? buildProgram(profile) : null) : s.program,
+  };
 }
 
 function load(): State {
@@ -36,10 +42,19 @@ const listeners = new Set<() => void>();
 const changeListeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Local changes are stamped and announced (cloud sync listens); remote merges are not. */
-function set(update: Partial<State> | ((s: State) => Partial<State>), opts: { remote?: boolean } = {}) {
+/**
+ * Local changes are stamped and announced (cloud sync listens); remote merges are neither.
+ * Background changes (health sync) upload too, but don't count as the user's latest edit.
+ */
+function set(update: Partial<State> | ((s: State) => Partial<State>), opts: { remote?: boolean; background?: boolean } = {}) {
   const patch = typeof update === 'function' ? update(state) : update;
-  state = { ...state, ...patch, ...(opts.remote ? null : { savedAt: Date.now() }) };
+  const at = Date.now();
+  state = {
+    ...state,
+    ...patch,
+    ...(opts.remote || opts.background ? null : { savedAt: at }),
+    ...(!opts.remote && 'activeWorkout' in patch ? { activeAt: at } : null),
+  };
   listeners.forEach((l) => l());
   if (!opts.remote) changeListeners.forEach((l) => l());
   clearTimeout(saveTimer);
@@ -68,24 +83,64 @@ function unionById<T extends { id: string }>(a: T[], b: T[]) {
   return [...map.values()];
 }
 
+/** What the server held at the last sync: shows which side changed a day's water or weight. */
+type SyncBase = Pick<State, 'waterMl' | 'weights'>;
+let syncBase: SyncBase | null = null;
+
+const MAX_REMOVED = 500;
+const byDate = (ws: State['weights']) => Object.fromEntries(ws.map((w) => [w.date, w.kg]));
+
+type ByDate = Record<string, number>;
+/** One number per date. The side that changed since the last sync wins; otherwise the newer copy. */
+function mergeDates(local: ByDate, remote: ByDate, remoteNewer: boolean, base?: ByDate): ByDate {
+  const out = remoteNewer ? { ...local, ...remote } : { ...remote, ...local };
+  if (!base) return out;
+  for (const d of Object.keys(out)) {
+    if (!(d in local) || !(d in remote)) continue;
+    if (local[d] === base[d]) out[d] = remote[d];
+    else if (remote[d] === base[d]) out[d] = local[d];
+  }
+  return out;
+}
+
 /**
  * Combines two copies of a user's data. Logs (meals, workouts, chat) are unioned so nothing
- * logged on either device is lost; settings come from whichever copy changed last.
+ * logged on either device is lost, minus what was deleted on either; settings come from
+ * whichever copy changed last.
  */
-export function mergeStates(local: State, remote: State): State {
+export function mergeStates(localCopy: State, remoteCopy: State, base?: SyncBase | null): State {
+  const local = upgrade(localCopy);
+  const remote = upgrade(remoteCopy);
   const newer = remote.savedAt >= local.savedAt ? remote : local;
   const older = newer === remote ? local : remote;
-  const weights = new Map([...older.weights, ...newer.weights].map((w) => [w.date, w.kg]));
-  return upgrade({
+  const removed = [...new Set([...older.removed, ...newer.removed])].slice(-MAX_REMOVED);
+  const gone = new Set(removed);
+  const workouts = unionById(older.workouts, newer.workouts).filter((w) => !gone.has(w.id));
+
+  // A workout in progress follows its own clock, so other edits elsewhere can't end it.
+  const activeFrom = (older.activeAt ?? 0) > (newer.activeAt ?? 0) ? older : newer;
+  const active = activeFrom.activeWorkout;
+
+  // Health days come from the copy that read them last.
+  const synced = (s: State) => s.healthLink?.lastSync ?? 0;
+  const healthFrom = synced(older) > synced(newer) ? older : newer;
+  const sameLink = older.healthLink && newer.healthLink && older.healthLink.provider === newer.healthLink.provider;
+
+  const weights = mergeDates(byDate(local.weights), byDate(remote.weights), newer === remote, base ? byDate(base.weights) : undefined);
+  return {
     ...newer,
-    meals: unionById(older.meals, newer.meals),
-    workouts: unionById(older.workouts, newer.workouts),
+    meals: unionById(older.meals, newer.meals).filter((m) => !gone.has(m.id)),
+    workouts,
+    removed,
+    activeWorkout: active && (gone.has(active.id) || workouts.some((w) => w.id === active.id)) ? null : active,
+    activeAt: activeFrom.activeAt,
     chat: unionById(older.chat, newer.chat).slice(-200),
-    health: { ...older.health, ...newer.health },
-    waterMl: { ...older.waterMl, ...newer.waterMl },
-    weights: [...weights.entries()].map(([date, kg]) => ({ date, kg })).sort((a, b) => a.date.localeCompare(b.date)),
+    healthLink: sameLink ? healthFrom.healthLink : newer.healthLink,
+    health: { ...older.health, ...newer.health, ...healthFrom.health },
+    waterMl: mergeDates(local.waterMl, remote.waterMl, newer === remote, base?.waterMl),
+    weights: Object.entries(weights).map(([date, kg]) => ({ date, kg })).sort((a, b) => a.date.localeCompare(b.date)),
     savedAt: Math.max(local.savedAt, remote.savedAt),
-  });
+  };
 }
 
 /** Strips the demo history the app ships with. */
@@ -108,17 +163,26 @@ export const sync = {
     const base = { ...local, accountId };
     const next = remote ? mergeStates(base, { ...seedState({ sample: false }), ...remote, accountId }) : base;
     set(next, { remote: true });
+    syncBase = remote ? { waterMl: remote.waterMl ?? {}, weights: remote.weights ?? [] } : null;
   },
   /** Fills this device with the demo person's data. Nothing in demo mode is uploaded. */
   startDemo() {
     set(demoState(), { remote: true });
+    syncBase = null;
   },
   applyRemote(remote: State) {
-    set(mergeStates(state, { ...seedState({ sample: false }), ...remote, accountId: state.accountId }), { remote: true });
+    const copy = { ...seedState({ sample: false }), ...remote, accountId: state.accountId };
+    set(mergeStates(state, copy, syncBase), { remote: true });
+    syncBase = copy;
+  },
+  /** The server now holds this copy. */
+  markSynced(saved: State) {
+    syncBase = saved;
   },
   /** Signs out: this device keeps nothing of the account's data. */
   detach() {
     set(seedState({ sample: false }), { remote: true });
+    syncBase = null;
   },
 };
 
@@ -155,7 +219,8 @@ export function lastWorkout(s: State) {
 }
 
 export function upNext(s: State) {
-  return nextTemplate(lastWorkout(s)?.name, s.program);
+  // Sets logged in words aren't a program day, so they don't move the rotation.
+  return nextTemplate(lastWorkout({ ...s, workouts: s.workouts.filter((w) => w.source !== 'log') })?.name, s.program);
 }
 
 export function previousSetsFor(s: State, exercise: string) {
@@ -176,12 +241,21 @@ export const actions = {
     set((s) => ({ workouts: [...s.workouts, w] }));
   },
 
+  /** Deletes a logged meal or finished workout, on every device. */
+  removeEntry(id: string) {
+    set((s) => ({
+      meals: s.meals.filter((m) => m.id !== id),
+      workouts: s.workouts.filter((w) => w.id !== id),
+      removed: [...s.removed.filter((x) => x !== id), id].slice(-MAX_REMOVED),
+    }));
+  },
+
   addWater(ml: number, date = dayKey()) {
     set((s) => ({ waterMl: { ...s.waterMl, [date]: Math.max(0, (s.waterMl[date] ?? 0) + ml) } }));
   },
 
-  setHealthLink(link: HealthLink | null) {
-    set({ healthLink: link });
+  setHealthLink(link: HealthLink | null, opts: { background?: boolean } = {}) {
+    set({ healthLink: link }, opts);
   },
 
   /** Merges synced health days and weigh-ins. The first real sync drops the sample history. */
@@ -189,19 +263,19 @@ export const actions = {
     set((s) => {
       const base = Object.fromEntries(Object.entries(s.health).filter(([, d]) => d.source !== 'sample'));
       for (const d of days) base[d.date] = d;
-      const byDate = new Map(s.weights.map((w) => [w.date, w.kg]));
+      const kgByDate = new Map(s.weights.map((w) => [w.date, w.kg]));
       if (weights.length) {
         // Real weigh-ins replace sample weights; same-day entries keep the latest reading.
-        if (s.healthLink && Object.values(s.health).some((d) => d.source === 'sample')) byDate.clear();
-        for (const w of weights) byDate.set(w.date, w.kg);
+        if (s.healthLink && Object.values(s.health).some((d) => d.source === 'sample')) kgByDate.clear();
+        for (const w of weights) kgByDate.set(w.date, w.kg);
       }
-      const merged = [...byDate.entries()].map(([date, kg]) => ({ date, kg })).sort((a, b) => a.date.localeCompare(b.date));
+      const merged = [...kgByDate.entries()].map(([date, kg]) => ({ date, kg })).sort((a, b) => a.date.localeCompare(b.date));
       return {
         health: base,
         weights: merged,
         healthLink: s.healthLink ? { ...s.healthLink, lastSync: Date.now(), error: null } : null,
       };
-    });
+    }, { background: true });
   },
 
   pushMessages(...msgs: ChatMessage[]) {
@@ -215,7 +289,7 @@ export const actions = {
   logSets(logged: WorkoutExercise[]) {
     const today = dayKey();
     set((s) => {
-      const existing = s.workouts.find((w) => w.date === today && w.source === 'log');
+      const existing = s.workouts.find((w) => w.date === today && w.source === 'log' && !w.by);
       const merge = (into: WorkoutExercise[]) => {
         const out = into.map((e) => ({ ...e, sets: [...e.sets] }));
         for (const e of logged) {

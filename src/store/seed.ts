@@ -80,6 +80,7 @@ export function seedState({ sample = true }: { sample?: boolean } = {}): State {
     goals: { kcal: 2350, protein: 160, carbs: 260, fat: 75, steps: 10000, waterMl: 3000 },
     meals: [],
     workouts: sample ? workouts : [],
+    removed: [],
     activeWorkout: null,
     health: sample ? health : {},
     waterMl: {},

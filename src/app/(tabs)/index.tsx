@@ -1,9 +1,11 @@
 import { Link, router } from 'expo-router';
 import { Platform, Pressable, View } from 'react-native';
 
+import { WaitingRow } from '@/components/claude';
 import { Icon } from '@/components/icon';
 import { Button, Card, IconButton, Ring, Row, Screen, Skeleton, Stat, T } from '@/components/ui';
 import { healthProvider, useSyncing } from '@/health/sync';
+import { useAccount } from '@/lib/account';
 import { ago, clock, dayKey, fmtMinutes, fmtNum, greeting, longDate } from '@/lib/dates';
 import { totals } from '@/lib/foods';
 import { dailyNudge, readiness } from '@/lib/insights';
@@ -11,13 +13,15 @@ import type { MetricKey } from '@/lib/metrics';
 import { actions, dayTotals, doneSets, isDemo, previousSetsFor, upNext, useStore } from '@/store';
 import { colors, fonts, radius } from '@/theme/tokens';
 
-const HEALTH_NAME = Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Google Health (Fitbit)';
+const NATIVE_HEALTH = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
 
 export default function TodayScreen() {
   const today = dayKey();
   const s = useStore((x) => x);
   const demo = isDemo(s);
   const syncing = useSyncing();
+  const { google } = useAccount();
+  const healthName = Platform.OS === 'web' && google ? 'Google Health (Fitbit)' : NATIVE_HEALTH;
   const eaten = dayTotals(s, today);
   const ready = readiness(s, today);
   const health = s.health[today];
@@ -94,12 +98,14 @@ export default function TodayScreen() {
             <Card style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
               <Icon name={demo ? 'user' : 'heart'} size={20} color={colors.accent} />
               <T style={{ flex: 1, fontSize: 13, color: colors.textSoft }}>
-                {demo ? 'You’re looking at sample data. Leave the demo from your profile.' : `Connect ${HEALTH_NAME} for your real steps, sleep and calories burned`}
+                {demo ? 'You’re looking at sample data. Leave the demo from your profile.' : `Connect ${healthName} for your real steps, sleep and calories burned`}
               </T>
               <Icon name="chevron" size={18} color={colors.muted} />
             </Card>
           </Pressable>
         )}
+
+        <WaitingRow />
 
         {loadingHealth ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
@@ -175,7 +181,7 @@ export default function TodayScreen() {
         </Card>
 
         <Card tone="coach" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-          <View style={{ width: 32, height: 32, borderRadius: radius.inner, backgroundColor: 'rgba(142, 227, 176, 0.14)', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 32, height: 32, borderRadius: radius.inner, backgroundColor: colors.accentTint, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="sparkle" size={18} color={colors.good} />
           </View>
           <T style={{ flex: 1, color: colors.coachText, lineHeight: 20 }}>{dailyNudge(s, today)}</T>
@@ -201,7 +207,7 @@ export default function TodayScreen() {
               accessibilityRole="button"
               style={{ flex: 1, height: 52, borderRadius: 26, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.lineStrong, flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 7 }}>
               <T style={{ flex: 1, color: colors.muted }}>Tell Coach what you ate…</T>
-              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accentFill, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="coach" size={18} color={colors.onAccent} />
               </View>
             </Pressable>

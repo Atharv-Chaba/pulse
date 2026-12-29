@@ -73,7 +73,7 @@ export async function syncHealth(force = false): Promise<void> {
       actions.mergeHealth(days, weights);
     } catch (e) {
       const cur = getState().healthLink;
-      if (cur) actions.setHealthLink({ ...cur, error: (e as Error).message });
+      if (cur) actions.setHealthLink({ ...cur, error: (e as Error).message }, { background: true });
     } finally {
       setRunning(null);
     }

@@ -1,12 +1,13 @@
 // Account, the personalised analysis and plan, and links to edit answers or health data.
 import { router } from 'expo-router';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { PlanReview } from '@/components/plan-review';
 import { Button, Card, IconButton, Row, Screen, T } from '@/components/ui';
 import { activeProvider } from '@/health/sync';
 import { exitDemo, logOut, useAccount } from '@/lib/account';
+import { useClaude } from '@/lib/claude';
 import { goBack } from '@/lib/nav';
 import { isDemo, useStore } from '@/store';
 import { colors } from '@/theme/tokens';
@@ -16,6 +17,7 @@ export default function ProfileScreen() {
   const link = useStore((s) => s.healthLink);
   const account = useAccount();
   const demo = useStore(isDemo);
+  const { status: claude } = useClaude();
 
   function leaveDemo() {
     exitDemo();
@@ -43,6 +45,17 @@ export default function ProfileScreen() {
         <Button title="Edit answers" onPress={() => router.push('/onboarding?edit=1')} style={{ flex: 1 }} />
         <Button title={link ? activeProvider().label : 'Health data'} kind="secondary" onPress={() => router.push('/connect')} style={{ flex: 1 }} />
       </Row>
+
+      <Pressable accessibilityRole="button" onPress={() => router.push('/claude')}>
+        <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Icon name="sparkle" size={20} color={colors.accent} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="strong">{claude?.connected ? 'Claude is connected' : 'Connect Claude'}</T>
+            <T v="small">{claude?.connected ? 'Permissions, recent activity, disconnect' : 'Log meal photos and ask about your data'}</T>
+          </View>
+          <Icon name="chevron" size={18} color={colors.muted} />
+        </Card>
+      </Pressable>
 
       {profile ? <PlanReview profile={profile} /> : <T style={{ color: colors.textSoft }}>Finish setup to see your analysis and plan.</T>}
 

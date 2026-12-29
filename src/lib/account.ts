@@ -40,6 +40,8 @@ export function useAccount() {
   );
 }
 
+export const getAccount = () => snap;
+
 export const isSignedIn = (s: AccountStatus) => s === 'signed-in' || s === 'offline' || s === 'local';
 
 class ApiError extends Error {
@@ -51,7 +53,7 @@ class ApiError extends Error {
   }
 }
 
-async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
     credentials: 'same-origin',
@@ -70,6 +72,17 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 let serverUpdatedAt: string | null = null;
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
 let stopListening: (() => void) | null = null;
+// Counts local changes; ahead of `uploaded` means something hasn't reached the server yet.
+let changes = 0;
+let uploaded = 0;
+
+/** Uploads and downloads run one at a time, so a slow one can't overwrite a newer one. */
+let queue: Promise<unknown> = Promise.resolve();
+function inOrder<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+}
 
 /** The parts of the state worth keeping on the server. */
 function payload(s: State) {
@@ -77,21 +90,25 @@ function payload(s: State) {
   return rest;
 }
 
-async function push(retry = true): Promise<void> {
+async function push(retries = 3): Promise<void> {
+  const sent = getState();
+  const upTo = changes;
   try {
     const res = await api<{ updatedAt: string }>('/api/state', {
       method: 'PUT',
-      body: JSON.stringify({ data: payload(getState()), baseUpdatedAt: serverUpdatedAt }),
+      body: JSON.stringify({ data: payload(sent), baseUpdatedAt: serverUpdatedAt }),
     });
     serverUpdatedAt = res.updatedAt;
+    uploaded = upTo;
+    sync.markSynced(sent);
     setSnap({ syncError: null, status: 'signed-in' });
   } catch (e) {
-    if (e instanceof ApiError && e.status === 409 && retry) {
-      // Another device saved first: merge its copy, then save the combined result.
+    if (e instanceof ApiError && e.status === 409 && retries > 0) {
+      // Another device (or Claude) saved first: merge its copy, then save the combined result.
       const body = e.body as { data: State; updatedAt: string };
       sync.applyRemote(body.data);
       serverUpdatedAt = body.updatedAt;
-      return push(false);
+      return push(retries - 1);
     }
     if (e instanceof ApiError && e.status === 401) return signedOut();
     setSnap({ syncError: 'Changes will upload when you’re back online.', status: snap.user ? 'offline' : snap.status });
@@ -99,29 +116,66 @@ async function push(retry = true): Promise<void> {
 }
 
 function schedulePush() {
+  changes++;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => void push(), 1500);
+  pushTimer = setTimeout(() => void inOrder(() => push()), 1500);
+}
+
+/** Uploads anything unsaved, then downloads the server copy if it's newer than ours. */
+export function syncState(serverAt?: number): Promise<void> {
+  return inOrder(async () => {
+    const id = snap.user?.id;
+    if (!id) return;
+    if (changes !== uploaded) {
+      clearTimeout(pushTimer);
+      await push();
+    }
+    if (snap.user?.id !== id) return;
+    if (serverAt !== undefined && serverUpdatedAt && serverAt <= new Date(serverUpdatedAt).getTime()) return;
+    try {
+      const remote = await api<{ data: State | null; updatedAt: string | null }>('/api/state');
+      if (snap.user?.id !== id) return;
+      if (remote.data && remote.updatedAt !== serverUpdatedAt) {
+        sync.applyRemote(remote.data);
+        serverUpdatedAt = remote.updatedAt;
+      }
+      if (changes === uploaded) setSnap({ status: 'signed-in', syncError: null });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) signedOut();
+      else setSnap({ status: 'offline' });
+    }
+  });
 }
 
 async function signedIn(user: AccountUser) {
   setSnap({ user, status: 'signed-in' });
-  try {
-    const remote = await api<{ data: State | null; updatedAt: string | null }>('/api/state');
-    serverUpdatedAt = remote.updatedAt;
-    sync.attach(user.id, remote.data);
-    await push();
-  } catch {
-    sync.attach(user.id, null);
-    setSnap({ status: 'offline' });
-  }
   stopListening?.();
   stopListening = onLocalChange(schedulePush);
+  await inOrder(async () => {
+    try {
+      const remote = await api<{ data: State | null; updatedAt: string | null }>('/api/state');
+      serverUpdatedAt = remote.updatedAt;
+      sync.attach(user.id, remote.data);
+      await push();
+    } catch {
+      sync.attach(user.id, null);
+      changes++;
+      setSnap({ status: 'offline' });
+    }
+  });
+}
+
+/** The server no longer accepts this session (e.g. signed out elsewhere). */
+export function sessionEnded() {
+  signedOut();
 }
 
 function signedOut() {
+  clearTimeout(pushTimer);
   stopListening?.();
   stopListening = null;
   serverUpdatedAt = null;
+  changes = uploaded = 0;
   setSnap({ status: 'signed-out', user: null });
 }
 
@@ -177,7 +231,7 @@ export function continueWithGoogle() {
 
 export async function logOut() {
   clearTimeout(pushTimer);
-  await push().catch(() => {});
+  await inOrder(() => push());
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   sync.detach();
   signedOut();

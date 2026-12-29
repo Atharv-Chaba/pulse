@@ -1,5 +1,5 @@
-// Small built-in food table (per 100 g) used by the offline parser and photo demo.
-// Values are typical USDA-style averages; the backend will use a full food database.
+// Small built-in food table (per 100 g) used by the text logger and the demo.
+// Values are typical USDA-style averages.
 export type FoodInfo = {
   name: string;
   aliases: string[];

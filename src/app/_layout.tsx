@@ -9,6 +9,7 @@ import { View } from 'react-native';
 
 import { Backdrop } from '@/components/backdrop';
 import { useHealthAutoSync } from '@/health/sync';
+import { useClaudeSync } from '@/lib/claude';
 import { bootAccount, isSignedIn, useAccount } from '@/lib/account';
 import { colors, maxWidth } from '@/theme/tokens';
 
@@ -38,6 +39,7 @@ export default function RootLayout() {
   }, []);
 
   useHealthAutoSync();
+  useClaudeSync();
   const account = useAccount();
   const signedIn = isSignedIn(account.status);
 
@@ -65,9 +67,12 @@ export default function RootLayout() {
             <Stack.Screen name="summary" />
             <Stack.Screen name="profile" />
             <Stack.Screen name="connect" />
+            <Stack.Screen name="claude" />
             <Stack.Screen name="health/index" />
             <Stack.Screen name="health/[metric]" />
           </Stack.Protected>
+          {/* Open to everyone: it sends signed-out people to log in, then they come back. */}
+          <Stack.Screen name="oauth/consent" />
         </Stack>
       </View>
     </ThemeProvider>

@@ -87,14 +87,14 @@ export default function SummaryScreen() {
         <Row gap={10}>
           <T style={{ width: 56, fontSize: 13, color: colors.textSoft }}>Burned</T>
           <View style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: colors.line, overflow: 'hidden', flexDirection: 'row' }}>
-            <View style={{ width: `${((h?.restingKcal ?? 0) / max) * 100}%`, height: 12, backgroundColor: colors.protein }} />
+            <View style={{ width: `${((h?.restingKcal ?? 0) / max) * 100}%`, height: 12, backgroundColor: colors.muted }} />
             <View style={{ width: `${((h?.activeKcal ?? 0) / max) * 100}%`, height: 12, backgroundColor: colors.accent }} />
           </View>
           <T v="number" style={{ width: 52, textAlign: 'right', fontSize: 14 }}>{fmtNum(burned)}</T>
         </Row>
         {h && (
           <Row gap={14} style={{ paddingLeft: 66 }}>
-            <Row gap={6}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colors.protein }} /><T v="small">Resting {fmtNum(h.restingKcal)}</T></Row>
+            <Row gap={6}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colors.muted }} /><T v="small">Resting {fmtNum(h.restingKcal)}</T></Row>
             <Row gap={6}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colors.accent }} /><T v="small">Active {fmtNum(h.activeKcal)}</T></Row>
           </Row>
         )}

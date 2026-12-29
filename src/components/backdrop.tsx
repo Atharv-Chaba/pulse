@@ -1,14 +1,14 @@
-// Fixed ambient background behind every screen: a dark base with three soft colour
-// fields (accent lime, protein blue, a violet) that the glass panels blur and tint.
+// Fixed ambient background behind every screen: a graphite base with two quiet
+// cobalt fields and a steel one, so the glass has something to catch without competing.
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { colors, maxWidth } from '@/theme/tokens';
 
 const FIELDS = [
-  { id: 'lime', cx: '12%', cy: '8%', r: '55%', color: '#C8F560', opacity: 0.3 },
-  { id: 'blue', cx: '95%', cy: '38%', r: '60%', color: '#4F8DFF', opacity: 0.32 },
-  { id: 'violet', cx: '20%', cy: '92%', r: '65%', color: '#8B5CF6', opacity: 0.3 },
+  { id: 'cobalt', cx: '88%', cy: '4%', r: '62%', color: '#2B62E3', opacity: 0.34 },
+  { id: 'steel', cx: '0%', cy: '46%', r: '55%', color: '#5B7391', opacity: 0.16 },
+  { id: 'deep', cx: '70%', cy: '100%', r: '60%', color: '#1E3F96', opacity: 0.26 },
 ] as const;
 
 export function Backdrop() {

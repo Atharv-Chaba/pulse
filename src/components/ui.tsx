@@ -151,7 +151,7 @@ export function Button({
   icon?: ReactNode;
 }) {
   const press = usePressScale();
-  const bg = kind === 'primary' ? colors.accent : kind === 'secondary' ? colors.bubble : 'transparent';
+  const bg = kind === 'primary' ? colors.accentFill : kind === 'secondary' ? colors.bubble : 'transparent';
   const fg = kind === 'primary' ? colors.onAccent : colors.text;
   return (
     <Animated.View style={[{ transform: [{ scale: press.scale }] }, style]}>
@@ -177,7 +177,7 @@ export function Button({
           opacity: disabled ? 0.4 : 1,
           // The one solid, glowing element on a screen: the main action.
           ...(kind === 'primary' && !disabled
-            ? { shadowColor: colors.accent, shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } }
+            ? { shadowColor: colors.accentFill, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } }
             : null),
         }}>
         {icon}
@@ -234,10 +234,10 @@ export function Chip({ label, onPress, active }: { label: string; onPress?: () =
           borderRadius: radius.pill,
           borderWidth: 1,
           borderColor: active ? colors.accent : colors.lineStrong,
-          backgroundColor: active ? 'rgba(200, 245, 96, 0.14)' : colors.surface2,
+          backgroundColor: active ? colors.accentTint : colors.surface2,
           justifyContent: 'center',
         }}>
-        <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: active ? colors.accent : '#DDE3EA' }}>{label}</Text>
+        <Text style={{ fontFamily: fonts.medium, fontSize: 13, color: active ? colors.accent : colors.textSoft }}>{label}</Text>
       </Pressable>
     </Animated.View>
   );

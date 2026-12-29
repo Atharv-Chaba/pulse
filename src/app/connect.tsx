@@ -4,6 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
+import { CopyRow } from '@/components/copy-row';
+import { Field } from '@/components/form';
 import { Icon, IconName } from '@/components/icon';
 import { Button, Card, IconButton, Row, Screen, T } from '@/components/ui';
 import { googleHealth } from '@/health/provider';
@@ -37,32 +39,6 @@ const SHORTCUT_STEPS = [
   'Add “Get Contents of URL” with the address below. Method POST. Header Authorization = Bearer + your key. Request Body JSON with fields date, steps, activeKcal, restingKcal, restingHr, hrv, weightKg, sleepHours set to the values above.',
   'Tap ▶︎ to run it once and allow Health access. It then uploads every evening by itself.',
 ];
-
-function copy(text: string) {
-  if (Platform.OS === 'web' && navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-}
-
-function CopyRow({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <View style={{ gap: 6 }}>
-      <T v="small">{label}</T>
-      <Row style={{ padding: 12, borderRadius: radius.inner, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.lineStrong }}>
-        <T selectable style={{ flex: 1, fontSize: 13, fontFamily: fonts.medium }} numberOfLines={2}>{value}</T>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Copy ${label}`}
-          onPress={() => {
-            copy(value);
-            setCopied(true);
-          }}
-          hitSlop={8}>
-          <T style={{ color: colors.accent, fontFamily: fonts.semibold, fontSize: 13 }}>{copied ? 'Copied' : 'Copy'}</T>
-        </Pressable>
-      </Row>
-    </View>
-  );
-}
 
 function SourceCard({ icon, title, detail, onPress }: { icon: IconName; title: string; detail: string; onPress: () => void }) {
   return (
@@ -213,8 +189,8 @@ export default function ConnectScreen() {
             <T v="small" style={{ lineHeight: 18 }}>The Shortcut uses this key to upload to your account. It’s shown once; making a new one stops the old one.</T>
             {key ? (
               <>
-                <CopyRow label="Sync key" value={key} />
-                <CopyRow label="Upload address" value={INGEST_URL} />
+                <Field label="Sync key"><CopyRow label="sync key" value={key} /></Field>
+                <Field label="Upload address"><CopyRow label="upload address" value={INGEST_URL} /></Field>
               </>
             ) : (
               <Button title={account.user?.hasAppleIngest ? 'Make a new key' : 'Create my key'} onPress={makeKey} />

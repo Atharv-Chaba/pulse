@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, IconName } from '@/components/icon';
 import { TAB_BAR_HEIGHT } from '@/components/ui';
+import { useReturnTo } from '@/lib/return-to';
 import { useStore } from '@/store';
 import { blur, colors, fonts } from '@/theme/tokens';
 
@@ -64,7 +65,7 @@ function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
                 gap: 2,
                 // Inner radius = bar radius − bar padding, so the highlight nests in the pill.
                 borderRadius: BAR_RADIUS - BAR_PAD,
-                backgroundColor: focused ? 'rgba(200, 245, 96, 0.14)' : 'transparent',
+                backgroundColor: focused ? colors.accentTint : 'transparent',
               }}>
               <Icon name={tab.icon} color={color} size={21} />
               <Text style={{ color, fontSize: 10.5, fontFamily: focused ? fonts.semibold : fonts.medium }}>{tab.title}</Text>
@@ -78,6 +79,9 @@ function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 
 export default function TabLayout() {
   const hasProfile = useStore((s) => !!s.profile);
+  const returnTo = useReturnTo();
+  // Signed in to answer a Claude connection request: go back to it before anything else.
+  if (returnTo) return <Redirect href={returnTo} />;
   // New accounts finish setup before seeing the app.
   if (!hasProfile) return <Redirect href="/onboarding" />;
   return (

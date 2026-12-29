@@ -1,6 +1,5 @@
-// Coach client. With EXPO_PUBLIC_COACH_URL set, messages and meal photos go to the
-// Pulse backend (which holds the Claude API key). Without it, an offline parser and
-// simple rules keep the app usable for logging.
+// Coach's text logger: finds foods and sets in a message and answers from simple rules, all
+// on this device. Open questions go to the user's own Claude (lib/claude.ts).
 import { clock, dayKey, fmtMinutes, fmtNum, uid } from './dates';
 import { FoodItem, findFood, itemFor, totals } from './foods';
 import { analyzeProgress } from './analysis';
@@ -8,10 +7,6 @@ import { parseLog } from './parse';
 import { compareToLast, recommend } from './progression';
 import { dayTotals, getState, upNext } from '@/store';
 import type { ChatMessage, Meal, MealSlot, Workout } from '@/store/types';
-
-const BACKEND = process.env.EXPO_PUBLIC_COACH_URL;
-
-export const coachMode: 'ai' | 'offline' = BACKEND ? 'ai' : 'offline';
 
 export function slotFor(d = new Date()): MealSlot {
   const h = d.getHours();
@@ -27,22 +22,6 @@ export function makeMeal(items: FoodItem[], source: Meal['source'], title?: stri
     title: title ?? items.map((i) => i.name).join(', '),
     items,
     source,
-  };
-}
-
-/** Snapshot sent with each message so advice reflects the user's day. */
-function context() {
-  const s = getState();
-  const today = dayKey();
-  const eaten = dayTotals(s, today);
-  const h = s.health[today];
-  return {
-    today,
-    goals: s.goals,
-    profile: s.profile,
-    eaten,
-    health: h,
-    recentWorkouts: s.workouts.slice(-5).map((w) => ({ date: w.date, name: w.name })),
   };
 }
 
@@ -83,25 +62,10 @@ function ruleReply(text: string): string {
       ? `Your sleep averaged ${fmtMinutes(avg)} over the last ${days.length} nights. If you're under 7 hours, keep today's session lighter or swap it for a walk.`
       : `I don't have sleep data yet. Connect Apple Health or Health Connect and I'll factor it in.`;
   }
-  return `I couldn't find foods or sets in that. Try “2 rotis and dal” or “squat 4x6 at 90”. Full conversational coaching turns on once the AI backend is connected.`;
+  return `I couldn't find foods or sets in that. Try “2 rotis and dal” or “squat 4x6 at 90”. For anything else, ask Claude.`;
 }
 
-export async function sendToCoach(text: string): Promise<ChatMessage[]> {
-  if (BACKEND) {
-    const res = await fetch(`${BACKEND}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, context: context() }),
-    });
-    if (!res.ok) throw new Error(`Coach error ${res.status}`);
-    const data: { reply: string; meal?: { title: string; items: FoodItem[] }; workout?: Workout } = await res.json();
-    const out: ChatMessage[] = [];
-    if (data.meal) out.push({ id: uid(), role: 'coach', card: { kind: 'meal', meal: makeMeal(data.meal.items, 'chat', data.meal.title), saved: false } });
-    if (data.workout) out.push({ id: uid(), role: 'coach', card: { kind: 'workout', workout: data.workout, saved: false } });
-    out.push({ id: uid(), role: 'coach', text: data.reply });
-    return out;
-  }
-
+export function replyTo(text: string): ChatMessage[] {
   const parsed = parseLog(text);
   const out: ChatMessage[] = [];
   if (parsed.foods.length) {
@@ -142,24 +106,11 @@ export async function sendToCoach(text: string): Promise<ChatMessage[]> {
   return out;
 }
 
-export type PhotoResult = { title: string; items: FoodItem[]; demo: boolean };
-
-export async function analyzeMealPhoto(base64: string | null | undefined): Promise<PhotoResult> {
-  if (BACKEND && base64) {
-    const res = await fetch(`${BACKEND}/photo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: base64 }),
-    });
-    if (!res.ok) throw new Error(`Photo error ${res.status}`);
-    const data: { title: string; items: FoodItem[] } = await res.json();
-    return { ...data, demo: false };
-  }
-  // Offline demo: a fixed estimate so the confirm-and-adjust flow can be tried.
+/** What the demo shows after a photo: fixed foods, so the check-and-save steps can be tried. */
+export function exampleMeal(): { title: string; items: FoodItem[] } {
   const pick = (name: string, g: number) => itemFor(findFood(name)!, g);
   return {
     title: 'Chicken rice bowl',
     items: [pick('Chicken breast', 150), pick('White rice', 200), pick('Broccoli', 80)],
-    demo: true,
   };
 }

@@ -69,7 +69,7 @@ function Option({ label, hint, selected, onPress, role }: { label: string; hint?
         borderRadius: radius.inner,
         justifyContent: 'center',
         gap: 2,
-        backgroundColor: selected ? 'rgba(200, 245, 96, 0.14)' : colors.surface2,
+        backgroundColor: selected ? colors.accentTint : colors.surface2,
         borderWidth: 1,
         borderColor: selected ? colors.accent : colors.lineStrong,
         flexGrow: hint ? 1 : 0,

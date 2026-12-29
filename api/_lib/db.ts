@@ -65,6 +65,77 @@ function ensureSchema() {
       updated_at timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (user_id, date)
     )`;
+    // Claude connector. One block = one round trip; the lock keeps parallel cold starts apart.
+    // Codes and tokens are stored as sha256 hashes. An image is erased once its meal is saved.
+    await q`DO $$ BEGIN
+      PERFORM pg_advisory_xact_lock(7285731);
+      CREATE TABLE IF NOT EXISTS claude_settings (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        enabled boolean NOT NULL DEFAULT true,
+        write_enabled boolean NOT NULL DEFAULT true,
+        chat_url text,
+        tz text
+      );
+      CREATE TABLE IF NOT EXISTS claude_photos (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        date text NOT NULL,
+        time text NOT NULL,
+        slot text NOT NULL,
+        note text NOT NULL DEFAULT '',
+        image text,
+        status text NOT NULL DEFAULT 'waiting',
+        meal_id text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        done_at timestamptz
+      );
+      CREATE INDEX IF NOT EXISTS claude_photos_user ON claude_photos (user_id, status, created_at);
+      CREATE TABLE IF NOT EXISTS claude_log_calls (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        key text NOT NULL,
+        result text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, key)
+      );
+      CREATE TABLE IF NOT EXISTS oauth_grants (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_hash text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        revoked_at timestamptz
+      );
+      CREATE INDEX IF NOT EXISTS oauth_grants_user ON oauth_grants (user_id);
+      CREATE TABLE IF NOT EXISTS oauth_codes (
+        code_hash text PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_hash text NOT NULL,
+        redirect_uri text NOT NULL,
+        challenge text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz,
+        grant_id uuid
+      );
+      CREATE TABLE IF NOT EXISTS oauth_tokens (
+        token_hash text PRIMARY KEY,
+        grant_id uuid NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        used_at timestamptz
+      );
+      CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id);
+      CREATE INDEX IF NOT EXISTS oauth_tokens_expiry ON oauth_tokens (expires_at);
+      CREATE TABLE IF NOT EXISTS mcp_audit (
+        id bigserial PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        tool text NOT NULL,
+        ok boolean NOT NULL,
+        duration_ms integer NOT NULL DEFAULT 0,
+        error_code text,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS mcp_audit_user ON mcp_audit (user_id, created_at);
+    END $$`;
   })().catch((e) => {
     schemaReady = null;
     throw e;

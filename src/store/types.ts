@@ -3,7 +3,7 @@ import type { Template } from '@/lib/plan';
 import type { Profile } from '@/lib/profile';
 
 export type MealSlot = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
-export type LogSource = 'chat' | 'photo' | 'manual';
+export type LogSource = 'chat' | 'photo' | 'manual' | 'claude';
 
 export type Meal = {
   id: string;
@@ -37,6 +37,8 @@ export type Workout = {
   exercises: WorkoutExercise[];
   /** plan = started from the program; log = sets told to Coach. */
   source?: 'plan' | 'log';
+  /** Set when Claude added it through the connector. */
+  by?: 'claude';
 };
 
 /** One day of data from Apple Health / Health Connect. Sample values until sync is built. */
@@ -91,7 +93,11 @@ export type State = {
   goals: Goals;
   meals: Meal[];
   workouts: Workout[];
+  /** Ids of deleted meals and workouts, so a merge never brings them back. */
+  removed: string[];
   activeWorkout: Workout | null;
+  /** Last change to activeWorkout (ms): it merges on its own clock, not savedAt. */
+  activeAt?: number;
   health: Record<string, DayHealth>;
   waterMl: Record<string, number>;
   weights: { date: string; kg: number }[];
