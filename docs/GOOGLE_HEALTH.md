@@ -1,6 +1,6 @@
 # Connect Google Health and Samsung Health
 
-Pulse can read Fitbit, Pixel Watch and Samsung Health data through the Google Health API. The code is in place but switched off until Google keys are set in Vercel, and **it has not been tested with a real Google account**. The automated tests use a stand-in for Google's servers. Connect your own account and compare a few days with the Google Health app before inviting anyone.
+Pulse can read Fitbit, Pixel Watch and Samsung Health data through the Google Health API. It's switched on when Google keys are set in Vercel, as they are on the live site. Connecting has been confirmed with a real Google account, but **the readings haven't been compared with the Google Health app yet**, and the Samsung route hasn't been confirmed with a Galaxy Watch. The automated tests use a stand-in for Google's servers. Connect your own account and compare a few days with the Google Health app before inviting anyone.
 
 ## How the data arrives
 

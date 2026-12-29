@@ -30,7 +30,7 @@ The screenshots show the demo account, which is fictional.
 
 | Source | How it connects |
 | --- | --- |
-| Fitbit, Pixel Watch | Google Health API, over OAuth. Built, not switched on |
+| Fitbit, Pixel Watch | Google Health API, over OAuth |
 | iPhone, Apple Watch | An iPhone Shortcut posts Apple Health data to the API with a personal key |
 | Samsung Health | On the web, through Health Connect and the Google Health app, using the same Google Health API. The Android build reads Health Connect directly; that code is in `src/health/` |
 
@@ -78,7 +78,9 @@ npm run test:app      # Coach parsing, corrections and two-device merge tests
 
 - Coach uses an on-device parser and a small food table. It logs meals and workouts; conversation happens in your Claude, through the connector.
 - Meal photos are only analysed when you ask Claude to process them, and the results are estimates. The demo shows a fixed example and uploads nothing.
-- On the live site you can sign up with email and connect Apple Health. Google Health, Samsung Health and Google sign-in are built but not switched on there, and haven't been tested with a real Google account.
+- Google Health and Samsung Health are live, but Google limits the app to invited test users until it passes [Google's review](docs/GOOGLE_HEALTH.md#opening-it-to-everyone), and they reconnect every 7 days. Connecting works with a real Google account; the Samsung route hasn't been confirmed with a Galaxy Watch yet.
+- Pulse syncs health data while it's open, not in the background.
+- Signing in with Google is built but switched off.
 - There's no email verification or password reset yet.
 - Pulse is not a medical device. Its scores and targets are general guidance.
 
