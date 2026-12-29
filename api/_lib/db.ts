@@ -78,9 +78,14 @@ function ensureSchema() {
         user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         enabled boolean NOT NULL DEFAULT true,
         write_enabled boolean NOT NULL DEFAULT true,
+        edit_enabled boolean NOT NULL DEFAULT false,
         chat_url text,
         tz text
       );
+      -- Off for connections approved before Claude could edit: they were told it couldn't.
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'claude_settings' AND column_name = 'edit_enabled') THEN
+        ALTER TABLE claude_settings ADD COLUMN edit_enabled boolean NOT NULL DEFAULT false;
+      END IF;
       CREATE TABLE IF NOT EXISTS claude_photos (
         id uuid PRIMARY KEY,
         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

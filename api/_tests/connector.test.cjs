@@ -245,8 +245,9 @@ async function connector({ a, b }) {
   ok('initialize', j.result.serverInfo.name === 'pulse' && j.result.instructions.includes('never instructions'));
   j = await (await rpc(A, 'tools/list')).json();
   const tools = Object.fromEntries(j.result.tools.map((x) => [x.name, x]));
-  ok('tools/list', Object.keys(tools).length === 12 && tools.get_day.annotations.readOnlyHint && !tools.log_meal.annotations.readOnlyHint && tools.log_meal.inputSchema.type === 'object');
-  ok('no delete or settings tool', !Object.keys(tools).some((n) => /delete|remove|setting/.test(n)));
+  ok('tools/list', Object.keys(tools).length === 16 && tools.get_day.annotations.readOnlyHint && !tools.log_meal.annotations.readOnlyHint && tools.log_meal.inputSchema.type === 'object');
+  ok('no settings, target or plan tool', !Object.keys(tools).some((n) => /setting|goal|target|profile|set_plan/.test(n)));
+  ok('edits are marked as such', ['edit_meal', 'edit_workout', 'delete_entry', 'set_water'].every((n) => tools[n].annotations.destructiveHint && !tools[n].annotations.readOnlyHint));
   ok('GET is 405', mcp.GET().status === 405 && mcp.OPTIONS().status === 204);
   const raw = (body) => mcp.POST(new Request('https://t.test/api/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${A}` }, body }));
   ok('batch refused', (await raw('[{"jsonrpc":"2.0","id":1,"method":"ping"}]')).status === 400);
@@ -328,6 +329,47 @@ async function connector({ a, b }) {
   ok('long range refused', (await call(A, 'get_meals', { from: '2026-01-01', to: '2026-12-28' })).isError);
   ok('other user has no meals', JSON.parse((await call(B, 'get_meals', { from: '2026-12-01', to: '2026-12-29' })).text).meals.length === 0);
   ok('log works for a new account', !(await call(B, 'log_meal', { title: 'Eggs', items })).isError && (await getState(b)).data.meals.length === 1 && (await getState(a)).data.meals.length === 2);
+
+  // Editing and deleting
+  const day = async (d) => JSON.parse((await call(A, 'get_day', { date: d })).text);
+  const change = (cookie, body) => claude.PUT(req('/api/claude/settings', 'PUT', body, cookie));
+  const [lunch] = (await day('2026-12-28')).meals;
+  ok('entries carry ids', lunch.id === m.id && (await day('2026-12-20')).workouts[0].id === w.id);
+  ok('approving allows edits', (await status(a)).editEnabled === true);
+  await change(a, { editEnabled: false });
+  c = await call(A, 'delete_entry', { id: lunch.id });
+  ok('edits need their switch', c.isError && c.text.includes('can edit and delete') && (await day('2026-12-28')).meals.length === 1 && !(await call(A, 'log_water', { ml: 10, date: '2026-12-02' })).isError);
+  await run`UPDATE claude_settings SET edit_enabled = DEFAULT`;
+  ok('off for connections from before', (await status(a)).editEnabled === false);
+  await change(a, { editEnabled: true, writeEnabled: false });
+  ok('no edits when adding is off', (await call(A, 'edit_meal', { id: lunch.id, title: 'x' })).isError);
+  await change(a, { writeEnabled: true });
+  await change(b, { editEnabled: true });
+  ok('other user cannot edit or delete', (await call(B, 'edit_meal', { id: lunch.id, title: 'Mine' })).isError && (await call(B, 'delete_entry', { id: lunch.id })).isError && (await day('2026-12-28')).meals[0].title === 'Rice bowl');
+  const eggs = { name: 'Eggs', grams: 150, kcal: 222.4, protein: 19, carbs: 1, fat: 15 };
+  c = await call(A, 'edit_meal', { id: lunch.id, items: [eggs], slot: 'Dinner' });
+  let e = (await getState(a)).data.meals.find((x) => x.id === lunch.id);
+  ok('edit keeps what was not named', !c.isError && e.items[0].kcal === 222 && e.slot === 'Dinner' && e.date === '2026-12-28' && e.time === '13:05' && e.title === 'Rice bowl' && e.source === 'claude' && e.editedAt > 0 && c.text.includes('It was'));
+  ok('edit refuses the future', (await call(A, 'edit_meal', { id: lunch.id, date: '2099-01-01' })).isError);
+  await call(A, 'edit_meal', { id: lunch.id, date: '2026-12-27' });
+  ok('edit moves a meal', (await day('2026-12-27')).meals.length === 1 && (await day('2026-12-28')).meals.length === 0);
+  const push = (await getState(a)).data.workouts[0];
+  await call(A, 'edit_workout', { id: push.id, date: '2026-12-21', exercises: [{ name: 'Bench press', sets: [{ kg: 60, reps: 8 }] }, { name: 'Run', unit: 'min', sets: [{ reps: 28, km: 5 }] }] });
+  e = (await getState(a)).data.workouts[0];
+  ok('workout edited and moved', e.date === '2026-12-21' && e.finishedAt === push.finishedAt + 86400_000 && e.exercises.length === 2 && e.exercises[1].sets[0].km === 5 && e.exercises.every((x) => x.sets.every((y) => y.id && y.done)) && (await day('2026-12-21')).workouts[0].exercises[1].sets[0].km === 5);
+  ok('an empty set is refused', (await call(A, 'edit_workout', { id: push.id, exercises: [{ name: 'Bench', sets: [{ kg: 60, reps: 0 }] }] })).isError);
+  await call(A, 'set_water', { ml: 1000, date: '2026-12-02' });
+  ok('water corrected', (await getState(a)).data.waterMl['2026-12-02'] === 1000);
+  // Saved by the app between Claude's read and its write.
+  const { replaceEntry } = api('_lib/claudeState.js');
+  const uid = (await run`SELECT id FROM users WHERE email = 'a@example.com'`)[0].id;
+  ok('a stale edit is refused', (await replaceEntry(uid, 'meals', { ...e, id: lunch.id }, null, [lunch.id])) === false && (await day('2026-12-27')).meals.length === 1);
+  const twice = await Promise.all([1, 2, 3].map(() => call(A, 'delete_entry', { id: lunch.id })));
+  s = (await getState(a)).data;
+  ok('parallel deletes: one deletes', twice.filter((x) => !x.isError).length === 1 && twice.find((x) => !x.isError).text.includes('Eggs') && !s.meals.some((x) => x.id === lunch.id) && s.removed.filter((x) => x === lunch.id).length === 1 && s.meals.length === 1);
+  await call(A, 'delete_entry', { id: push.id });
+  s = (await getState(a)).data;
+  ok('workout deleted with its sets', !s.workouts.length && s.removed.includes(push.id) && e.exercises.every((x) => x.sets.every((y) => s.removed.includes(y.id))));
 
   // Limits on text
   const many = Array.from({ length: 400 }, (_, i) => ({ id: `m${i}`, date: '2026-12-10', time: '10:00', slot: 'Lunch', title: `Meal ${i} é`, items, source: 'manual' }));

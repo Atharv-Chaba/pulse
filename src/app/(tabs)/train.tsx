@@ -7,6 +7,8 @@ import { Amount } from '@/components/amount';
 import { Icon } from '@/components/icon';
 import { removeWithUndo } from '@/components/undo';
 import { Bar, Button, Card, Row, Screen, T } from '@/components/ui';
+import { isActivity, sessionLine, sessionTotals } from '@/lib/activities';
+import { setsLine } from '@/lib/correct';
 import { fmtNum, fromKey } from '@/lib/dates';
 import { actions, doneSets, previousSetsFor, upNext, useStore, workoutVolume } from '@/store';
 import { templateExercises } from '@/store/templates';
@@ -184,6 +186,7 @@ function DoneCheck({ done, label, onPress }: { done: boolean; label: string; onP
 /** A finished workout: tap for its exercises, to edit or to delete it. */
 function PastWorkout({ w }: { w: Workout }) {
   const [open, setOpen] = useState(false);
+  const volume = sessionTotals(w).kg;
   return (
     <Card style={{ gap: 10 }}>
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={{ minHeight: 44, justifyContent: 'center', gap: 4 }}>
@@ -191,18 +194,19 @@ function PastWorkout({ w }: { w: Workout }) {
           <T v="strong" style={{ flex: 1 }}>{w.name}</T>
           <T v="small">{fromKey(w.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</T>
         </Row>
-        <T v="small">{doneSets(w)} sets · {fmtNum(workoutVolume(w))} kg volume{open && w.by === 'claude' ? ' · Added by Claude' : ''}</T>
+        <T v="small">{sessionLine(w)}{volume ? ` · ${fmtNum(volume)} kg volume` : ''}{open && w.by === 'claude' ? ' · Added by Claude' : ''}</T>
       </Pressable>
       {open && (
         <>
           <View style={{ gap: 8 }}>
             {w.exercises.map((e, i) => {
-              const unit = e.unit === 'sec' ? ' s' : e.unit === 'min' ? ' min' : '';
+              const unit = e.unit === 'sec' ? ' s' : '';
+              const did = e.sets.filter((x) => x.done);
               return (
                 <Row key={i} style={{ alignItems: 'flex-start' }}>
                   <T style={{ flex: 1, fontSize: 13 }}>{e.name}</T>
                   <T v="small" style={{ flex: 1, textAlign: 'right', fontSize: 13 }}>
-                    {e.sets.filter((x) => x.done).map((x) => (x.kg ? `${x.kg}×${x.reps}` : `${x.reps}${unit}`)).join(', ')}
+                    {isActivity(e) && did.length ? setsLine({ ...e, sets: did }) : did.map((x) => (x.kg ? `${x.kg}×${x.reps}` : `${x.reps}${unit}`)).join(', ')}
                   </T>
                 </Row>
               );

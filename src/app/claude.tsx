@@ -74,6 +74,10 @@ const DID: Record<string, string> = {
   log_workout: 'Added a workout',
   log_water: 'Added water',
   log_weight: 'Added your weight',
+  edit_meal: 'Edited a meal',
+  edit_workout: 'Edited a workout',
+  delete_entry: 'Deleted an entry',
+  set_water: 'Corrected your water',
 };
 
 function describe(tool: string) {
@@ -123,6 +127,8 @@ function Connected({ status }: { status: ClaudeStatus }) {
         <Toggle label="Claude can read Pulse" value={status.enabled} onChange={(enabled) => run(() => saveSettings({ enabled }))} disabled={saving} />
         <View style={{ height: 1, backgroundColor: colors.line }} />
         <Toggle label="Claude can add entries" value={status.enabled && status.writeEnabled} onChange={(writeEnabled) => run(() => saveSettings({ writeEnabled }))} disabled={saving || !status.enabled} />
+        <View style={{ height: 1, backgroundColor: colors.line }} />
+        <Toggle label="Claude can edit and delete entries" value={status.enabled && status.writeEnabled && status.editEnabled} onChange={(editEnabled) => run(() => saveSettings({ editEnabled }))} disabled={saving || !status.enabled || !status.writeEnabled} />
       </Card>
       {error && <Note error>{error}</Note>}
 
@@ -149,7 +155,7 @@ function Connected({ status }: { status: ClaudeStatus }) {
         title="Disconnect Claude"
         kind="ghost"
         disabled={saving}
-        onPress={() => confirmThen('Disconnect Claude?', 'It can no longer read or add to Pulse. What it already added stays.', 'Disconnect', () => void run(disconnectClaude))}
+        onPress={() => confirmThen('Disconnect Claude?', 'It can no longer read or change Pulse. What it already added stays.', 'Disconnect', () => void run(disconnectClaude))}
       />
     </>
   );

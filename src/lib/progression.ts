@@ -1,17 +1,19 @@
 // Turns logged sets into the next session's targets (double progression), and spots
 // improvements and stalls. Every logged set makes the next recommendation sharper.
+import { BURN_NOTE, bodyWeight, burnOf, burnText, isActivity, kmText, minutesText, paceText } from './activities';
 import { fromKey } from './dates';
-import { exerciseByName } from './exercises';
+import { exerciseByName, unitOf } from './exercises';
 import { e1rm } from './parse';
 import type { PlanExercise } from './plan';
-import type { State, WorkoutSet } from '@/store/types';
+import type { State, WorkoutExercise, WorkoutSet } from '@/store/types';
 
 export type Session = { date: string; at: number; sets: WorkoutSet[] };
 
-/** Completed sets of one exercise per session, newest first. */
-export function history(s: State, name: string): Session[] {
+/** Completed sets of one exercise per session, newest first. With a unit, only the sets told in it. */
+export function history(s: State, name: string, unit?: WorkoutExercise['unit']): Session[] {
+  const usual = unitOf(exerciseByName(name));
   return s.workouts
-    .map((w) => ({ date: w.date, at: w.finishedAt ?? 0, sets: w.exercises.filter((e) => e.name === name).flatMap((e) => e.sets.filter((x) => x.done)) }))
+    .map((w) => ({ date: w.date, at: w.finishedAt ?? 0, sets: w.exercises.filter((e) => e.name === name && (!unit || (e.unit ?? usual) === unit)).flatMap((e) => e.sets.filter((x) => x.done)) }))
     .filter((x) => x.sets.length)
     .sort((a, b) => b.at - a.at);
 }
@@ -32,10 +34,11 @@ const best = (sets: WorkoutSet[]) => sets.reduce((m, x) => Math.max(m, x.reps), 
 export function recommend(s: State, plan: PlanExercise): Recommendation {
   const ex = exerciseByName(plan.name);
   const [lo, hi] = plan.reps;
-  const h = history(s, plan.name);
+  const h = history(s, plan.name, plan.unit);
   const base = { sets: plan.sets };
 
-  if (ex?.kind === 'flow') return { ...base, kg: 0, reps: hi, note: '' };
+  // Minutes and km have no rep range to climb.
+  if (isActivity(plan) || (plan.unit === 'sec' && ex?.kind !== 'hold')) return { ...base, kg: 0, reps: hi, note: '' };
 
   if (!h.length) {
     if (ex?.kind === 'load' || (!ex && plan.kg)) {
@@ -86,15 +89,35 @@ export function recommend(s: State, plan: PlanExercise): Recommendation {
 
 /** Best estimated 1-rep max per session for a weighted exercise, oldest first. */
 export function strengthTrend(s: State, name: string) {
+  if (isActivity({ name })) return [];
   return history(s, name)
     .map((x) => ({ date: x.date, e1rm: Math.max(...x.sets.map((y) => (y.kg ? e1rm(y.kg, y.reps) : 0))) }))
     .filter((x) => x.e1rm > 0)
     .reverse();
 }
 
+/** An activity against the one before: how far or how long, its pace, and roughly what it burned. */
+function compareActivity(s: State, name: string, sets: WorkoutSet[], prev: Session | undefined) {
+  const sum = (xs: WorkoutSet[], of: (x: WorkoutSet) => number | undefined) => xs.reduce((n, x) => n + (of(x) ?? 0), 0);
+  const [km, min] = [sum(sets, (x) => x.km), sum(sets, (x) => x.reps)];
+  const pace = paceText(name, sets);
+  const known = exerciseByName(name);
+  const counted = known?.kind === 'count';
+  let then = `First time logging ${name}.`;
+  if (prev) {
+    const [wasKm, wasMin] = [sum(prev.sets, (x) => x.km), sum(prev.sets, (x) => x.reps)];
+    const last = km && wasKm ? kmText(wasKm) : min && wasMin ? (counted ? String(wasMin) : minutesText(wasMin)) : '';
+    const more = km && wasKm ? km - wasKm : min - wasMin;
+    then = last ? `${name}: ${more > 0 ? `up from ${last} last time` : more < 0 ? `${last} last time` : 'matched last time'}.` : '';
+  }
+  const kcal = burnOf([{ name, unit: counted ? 'reps' : 'min', sets }], bodyWeight(s));
+  return [then, pace && `Your average was ${pace}.`, kcal && `${burnText(kcal)} ${BURN_NOTE}`].filter(Boolean).join(' ');
+}
+
 /** Changes worth telling the user about after they log an exercise. */
-export function compareToLast(s: State, name: string, sets: WorkoutSet[]) {
-  const prev = history(s, name)[0];
+export function compareToLast(s: State, name: string, sets: WorkoutSet[], unit?: WorkoutExercise['unit']) {
+  const prev = history(s, name, unit)[0];
+  if (sets[0]?.km || isActivity({ name, unit })) return compareActivity(s, name, sets, prev);
   if (!prev) return `First time logging ${name}.`;
   const nowBest = Math.max(...sets.map((x) => (x.kg ? e1rm(x.kg, x.reps) : x.reps)));
   const thenBest = Math.max(...prev.sets.map((x) => (x.kg ? e1rm(x.kg, x.reps) : x.reps)));

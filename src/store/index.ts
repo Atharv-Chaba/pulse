@@ -9,7 +9,7 @@ import { DEMO_ID, demoState } from './demo';
 import { readSaved, writeSaved } from './persist';
 import { seedState, withoutSampleWeights } from './seed';
 import { nextTemplate, templateExercises } from './templates';
-import type { ChatCard, ChatMessage, DayHealth, HealthLink, Meal, State, Workout, WorkoutExercise } from './types';
+import type { ChatCard, ChatMessage, DayHealth, Goals, HealthLink, Meal, State, Workout, WorkoutExercise } from './types';
 
 const KEY = 'pulse-state-v1';
 
@@ -235,7 +235,7 @@ export function mergeStates(localCopy: State, remoteCopy: State, base?: SyncBase
     removed,
     activeWorkout: active && (gone.has(active.id) || workouts.some((w) => w.id === active.id)) ? null : active,
     activeAt: activeFrom.activeAt,
-    chat: mergeChat(older.chat, newer.chat).slice(-200),
+    chat: mergeChat(older.chat, newer.chat).filter((m) => m.card?.saved || !gone.has(m.id)).slice(-200),
     healthLink: sameLink ? healthFrom.healthLink : linkFrom.healthLink,
     health: { ...older.health, ...newer.health, ...healthFrom.health },
     waterMl: mergeDates(local.waterMl, remote.waterMl, newer === remote, base?.waterMl),
@@ -275,7 +275,12 @@ export const sync = {
   },
   applyRemote(remote: State) {
     const copy = { ...seedState({ sample: false }), ...remote, accountId: state.accountId };
-    set(mergeStates(state, copy, syncBase), { remote: true });
+    const merged = mergeStates(state, copy, syncBase);
+    // A workout edited elsewhere (by Claude, say): the Coach cards it came from show the edit too.
+    const chat = merged.workouts
+      .filter((w) => w.source === 'log' && w.editedAt && w.editedAt !== state.workouts.find((x) => x.id === w.id)?.editedAt)
+      .reduce((c, w) => syncWorkoutCards({ ...merged, chat: c }, w), merged.chat);
+    set({ ...merged, chat }, { remote: true });
     syncBase = copy;
   },
   /** The server now holds this copy. */
@@ -373,7 +378,7 @@ function syncWorkoutCards(s: State, edited: Workout): ChatMessage[] {
 /** Takes one logged group of sets out of a day's exercises and puts another in its place. */
 function swapSets(day: WorkoutExercise[], out: WorkoutExercise[], into: WorkoutExercise[]): WorkoutExercise[] | null {
   const next = day.map((e) => ({ ...e, sets: [...e.sets] }));
-  const key = (sets: WorkoutExercise['sets']) => sets.map((x) => `${x.kg}x${x.reps}`).join();
+  const key = (sets: WorkoutExercise['sets']) => sets.map((x) => `${x.kg}x${x.reps}x${x.km ?? ''}`).join();
   for (const e of out) {
     const at = next.find((x) => x.name === e.name);
     const n = e.sets.length;
@@ -394,6 +399,13 @@ function swapSets(day: WorkoutExercise[], out: WorkoutExercise[], into: WorkoutE
 
 // ---- Actions ------------------------------------------------------------------
 
+/** What came back after a delete gets a new id, so whatever still knows the old one can find it. */
+const renamed = new Map<string, string>();
+export function currentId(id: string) {
+  while (renamed.has(id)) id = renamed.get(id)!;
+  return id;
+}
+
 export const actions = {
   addMeal(meal: Meal) {
     set((s) => ({ meals: [...s.meals.filter((m) => m.id !== meal.id), meal] }));
@@ -404,7 +416,8 @@ export const actions = {
   },
 
   /** Deletes a logged meal or finished workout, on every device. */
-  removeEntry(id: string) {
+  removeEntry(old: string) {
+    const id = currentId(old);
     set((s) => {
       const w = s.workouts.find((x) => x.id === id);
       // For a Coach log, also which sets went: another device may have added more to it.
@@ -418,28 +431,48 @@ export const actions = {
   },
 
   /** Saves an edited meal or workout, putting it back if it was deleted meanwhile. */
-  updateEntry(entry: Meal | Workout) {
+  updateEntry(told: Meal | Workout) {
+    const entry = { ...told, id: currentId(told.id) };
     const edited = { ...entry, editedAt: Date.now() };
     if (!state.meals.some((m) => m.id === entry.id) && !state.workouts.some((w) => w.id === entry.id)) return actions.restoreEntry(edited);
-    if ('slot' in edited) return set((s) => ({ meals: s.meals.map((m) => (m.id === edited.id ? edited : m)) }));
+    // What "it" means next in Coach, wherever the edit was made.
+    const touch = (chat: ChatMessage[]) => chat.map((m) => (m.card?.saved && (m.card.kind === 'meal' ? m.card.meal.id : m.card.workout.id) === entry.id ? { ...m, touched: chat.at(-1)?.id, ...(m.card!.kind === 'meal' && 'slot' in edited ? { card: { ...m.card!, meal: edited } } : null) } : m));
+    if ('slot' in edited) return set((s) => ({ meals: s.meals.map((m) => (m.id === edited.id ? edited : m)), chat: touch(s.chat) }));
     const workout = edited.source === 'log' ? editedLog(state.workouts.find((w) => w.id === entry.id), { ...edited, exercises: withSetIds(edited.exercises) }) : edited;
     set((s) => ({
       workouts: s.workouts.map((w) => (w.id === workout.id ? workout : w)),
-      chat: workout.source === 'log' ? syncWorkoutCards(s, workout) : s.chat,
+      chat: touch(workout.source === 'log' ? syncWorkoutCards(s, workout) : s.chat),
     }));
   },
 
   /** Undoes a delete. It gets a new id, because other devices were told to drop the old one. */
   restoreEntry(entry: Meal | Workout) {
+    // Already back, by "undo" in Coach or the other way round.
+    const at = currentId(entry.id);
+    if (at !== entry.id && [...state.meals, ...state.workouts].some((e) => e.id === at)) return;
     const back = { ...entry, id: uid() };
+    renamed.set(at, back.id);
     set((s) => {
       const chat = s.chat.map((m): ChatMessage => {
-        if (m.card?.kind === 'meal' && 'slot' in back && m.card.meal.id === entry.id) return { ...m, card: { ...m.card, meal: back } };
-        if (m.card?.kind === 'workout' && !('slot' in back) && m.card.workout.id === entry.id) return { ...m, card: { ...m.card, workout: { ...m.card.workout, id: back.id } } };
+        if (m.card?.kind === 'meal' && 'slot' in back && [entry.id, at].includes(m.card.meal.id)) return { ...m, card: { ...m.card, meal: back } };
+        if (m.card?.kind === 'workout' && !('slot' in back) && [entry.id, at].includes(m.card.workout.id)) return { ...m, card: { ...m.card, workout: { ...m.card.workout, id: back.id } } };
         return m;
       });
       return 'slot' in back ? { chat, meals: [...s.meals, back] } : { chat, workouts: [...s.workouts, back] };
     });
+  },
+
+  /** A weigh-in told to Coach. */
+  setWeight(kg: number, date = dayKey()) {
+    actions.setWeights([...state.weights.filter((w) => w.date !== date), { date, kg }].sort((a, b) => a.date.localeCompare(b.date)));
+  },
+  setWeights(weights: State['weights']) {
+    set({ weights });
+  },
+
+  /** Daily targets set by hand; they last until the profile answers change. */
+  setGoals(goals: Partial<Goals>) {
+    set((s) => ({ goals: { ...s.goals, ...goals }, profileAt: Date.now() }));
   },
 
   addWater(ml: number, date = dayKey()) {
@@ -489,7 +522,8 @@ export const actions = {
       const merge = (into: WorkoutExercise[]) => {
         const out = into.map((e) => ({ ...e, sets: [...e.sets] }));
         for (const e of logged) {
-          const same = out.find((x) => x.name === e.name);
+          // A minute of jumping jacks isn't one rep of them.
+          const same = out.find((x) => x.name === e.name && (x.unit ?? 'reps') === (e.unit ?? 'reps'));
           const fresh = e.sets.filter((x) => !out.some((o) => o.sets.some((y) => y.id === x.id)));
           if (!fresh.length) continue;
           if (same) same.sets.push(...fresh);
@@ -506,6 +540,28 @@ export const actions = {
       return { workouts: [...s.workouts, w] };
     });
     return id;
+  },
+
+  /** Puts back a card that wasn't saved, as it was. */
+  putDraft(told: ChatMessage) {
+    // It may have come back before, under another id.
+    const was = { ...told, id: currentId(told.id) };
+    set((s) => {
+      const there = s.chat.some((m) => m.id === was.id);
+      // New ids for whatever other devices may have been told to drop.
+      const card = was.card?.kind === 'meal' ? { ...was.card, meal: { ...was.card.meal, id: uid() } } : was.card;
+      const message = { ...was, card, id: there ? was.id : uid() };
+      if (!there) renamed.set(was.id, message.id);
+      return {
+        chat: there ? s.chat.map((m) => (m.id === message.id ? message : m)) : [...s.chat, message],
+        removed: s.removed.filter((id) => id !== message.id),
+      };
+    });
+  },
+
+  /** Takes back a Coach card that was never saved. */
+  dropCard(messageId: string) {
+    set((s) => ({ chat: s.chat.filter((m) => m.id !== messageId || m.card?.saved), removed: [...s.removed, messageId].slice(-MAX_REMOVED) }));
   },
 
   /** Confirm a draft card from Coach: saves the meal/workout and marks the card saved. */

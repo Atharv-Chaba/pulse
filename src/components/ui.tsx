@@ -237,7 +237,7 @@ export function Chip({ label, onPress, active }: { label: string; onPress?: () =
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         style={{
-          height: 36,
+          height: 40,
           paddingHorizontal: 14,
           borderRadius: radius.pill,
           borderWidth: 1,
@@ -265,7 +265,7 @@ export function Segmented<V extends string>({ options, value, onChange, label }:
             aria-selected={on}
             onPress={() => onChange(o)}
             hitSlop={4}
-            style={{ flex: 1, height: 38, borderRadius: 14 - pad, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.lineStrong : 'transparent' }}>
+            style={{ flex: 1, height: 40, borderRadius: 14 - pad, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.lineStrong : 'transparent' }}>
             <T style={{ fontSize: 13, fontFamily: fonts.semibold, color: on ? colors.text : colors.muted }}>{o}</T>
           </Pressable>
         );

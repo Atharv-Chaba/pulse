@@ -2,7 +2,8 @@
 // goal at the right rate, getting stronger, eating and sleeping enough? Each finding
 // comes with what to do next.
 import { addDays, dayKey, fmtMinutes } from './dates';
-import { exerciseByName, Muscle } from './exercises';
+import type { Muscle } from './exercises';
+import { MUSCLES, weeklySets } from './muscles';
 import { weeklyVolume } from './plan';
 import { GOAL_LABEL } from './profile';
 import { history, strengthTrend } from './progression';
@@ -93,17 +94,11 @@ export function analyzeProgress(s: State, today = dayKey()): Insight[] {
   // 4. Weekly sets per muscle
   if (p) {
     const min = weeklySetTarget(p.goal)[0] - (p.experience === 'beginner' ? 2 : 0);
-    const sets: Partial<Record<Muscle, number>> = {};
-    for (const w of s.workouts.filter((x) => x.date > addDays(today, -7))) {
-      for (const e of w.exercises) {
-        const m = exerciseByName(e.name)?.muscles[0];
-        if (m && m !== 'core' && m !== 'calves') sets[m] = (sets[m] ?? 0) + e.sets.filter((x) => x.done).length;
-      }
-    }
+    const sets = weeklySets(s, today);
     // Sets count toward an exercise's main muscle, so only judge muscles the plan trains directly.
     const planned = s.program ? weeklyVolume(s.program) : null;
-    const trained = Object.keys(sets).length;
-    const low = (['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes'] as Muscle[]).filter((m) => (!planned || planned[m]) && (sets[m] ?? 0) < min);
+    const trained = MUSCLES.some((m) => m !== 'core' && m !== 'calves' && sets[m]);
+    const low = (['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes'] as Muscle[]).filter((m) => (!planned || planned[m]) && sets[m] < min);
     if (trained && low.length) {
       out.push({ title: `Under ${min} sets this week: ${low.slice(0, 3).join(', ')}`, detail: `Research points to about ${min}+ hard sets per muscle per week for your goal. Your plan covers this if you do every session.`, tone: 'info', source: 'volume' });
     }

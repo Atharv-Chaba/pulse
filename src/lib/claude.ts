@@ -14,6 +14,8 @@ export type ClaudeStatus = {
   connected: boolean;
   enabled: boolean;
   writeEnabled: boolean;
+  /** May change and delete entries, not only add them. */
+  editEnabled: boolean;
   chatUrl: string | null;
   /** Oldest first. */
   waiting: WaitingPhoto[];
@@ -102,7 +104,7 @@ async function change(path: string, init: RequestInit) {
   setSnap({ status, failed: false });
 }
 
-export const saveSettings = (patch: { enabled?: boolean; writeEnabled?: boolean; chatUrl?: string | null }) =>
+export const saveSettings = (patch: { enabled?: boolean; writeEnabled?: boolean; editEnabled?: boolean; chatUrl?: string | null }) =>
   change('/api/claude/settings', { method: 'PUT', body: JSON.stringify(patch) });
 
 export const disconnectClaude = () => change('/api/claude/disconnect', { method: 'POST' });

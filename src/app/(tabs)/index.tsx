@@ -7,6 +7,7 @@ import { ReadinessDial } from '@/components/three/readiness-dial';
 import { Button, Card, IconButton, Ring, Row, Screen, Skeleton, Stat, T } from '@/components/ui';
 import { healthProvider, healthProviders, useSyncing } from '@/health/sync';
 import { useAccount } from '@/lib/account';
+import { sessionLine } from '@/lib/activities';
 import { ago, clock, fmtMinutes, fmtNum, longDate } from '@/lib/dates';
 import { totals } from '@/lib/foods';
 import { dailyNudge, readiness } from '@/lib/insights';
@@ -56,7 +57,7 @@ export default function TodayScreen() {
     ...s.meals.filter((m) => m.date === today).map((m) => ({ id: m.id, title: m.title, sub: `${m.slot}, ${m.time}`, value: `${fmtNum(totals(m.items).kcal)} kcal`, at: m.time })),
     ...s.workouts
       .filter((w) => w.date === today && w.finishedAt)
-      .map((w) => ({ id: w.id, title: w.name, sub: `Workout, ${clock(new Date(w.finishedAt!))}`, value: `${doneSets(w)} sets`, at: clock(new Date(w.finishedAt!)) })),
+      .map((w) => ({ id: w.id, title: w.name, sub: `Workout, ${clock(new Date(w.finishedAt!))}`, value: sessionLine(w), at: clock(new Date(w.finishedAt!)) })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at));
 

@@ -1,5 +1,6 @@
 // This week's training per muscle against the weekly set target. Sets count toward an
 // exercise's main muscle, the same way the plan and Coach's review count them.
+import { isActivity } from './activities';
 import { addDays, dayKey } from './dates';
 import { exerciseByName, Muscle } from './exercises';
 import { weeklySetTarget } from './science';
@@ -28,7 +29,8 @@ export function weeklySets(s: State, today = dayKey()): Record<Muscle, number> {
   for (const w of s.workouts) {
     if (w.date <= from || w.date > today) continue;
     for (const e of w.exercises) {
-      const m = exerciseByName(e.name)?.muscles[0];
+      // Minutes of yoga or sport aren't sets for a muscle.
+      const m = isActivity(e) ? undefined : exerciseByName(e.name)?.muscles[0];
       if (m) sets[m] += e.sets.filter((x) => x.done).length;
     }
   }

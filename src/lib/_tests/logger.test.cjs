@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const Module = require('node:module');
 const path = require('node:path');
 
-const OUT = path.join(__dirname, '../../../node_modules/.cache/app-test');
+const OUT = process.env.APP_TEST_OUT ?? path.join(__dirname, '../../../node_modules/.cache/app-test');
 const resolve = Module._resolveFilename;
 // "@/lib/x" is the compiled src/lib/x.
 Module._resolveFilename = (id, ...rest) => {
@@ -21,7 +21,7 @@ const { parseLog } = lib('lib/parse.js');
 const { replyTo } = lib('lib/coach.js');
 const { addDays, dayKey } = lib('lib/dates.js');
 const { matchExercise } = lib('lib/exercises.js');
-const { actions, getState } = lib('store/index.js');
+const { actions, getState, mergeStates, sync } = lib('store/index.js');
 
 const today = dayKey();
 const ago = (n) => addDays(today, -n);
@@ -87,7 +87,7 @@ const FOOD = [
   ['2 cups of prawns', 'Prawns 300', /cup of prawns as 150 g, which is a guess/],
   // Several foods
   ['2 slices of toast', 'Bread 70'],
-  ['3 eggs with veggies', 'Eggs 150, Broccoli 80'],
+  ['3 eggs with veggies', 'Eggs 150, Vegetables 100'],
   ['2 rotis and dal', 'Roti 80, Dal 200'],
   ['3 eggs, 2 slices sourdough and an oat latte', 'Eggs 150, Sourdough 100, Oat latte 350'],
   ['2 eggs 1 toast', 'Eggs 100, Bread 35'],
@@ -103,17 +103,17 @@ const FOOD = [
   ['banana shake', 'Milkshake 300'],
   ['2 egg whites', 'Egg whites 66'],
   ['sweet potato', 'Sweet potato 130'],
-  ['egg sandwich', '', /unknown: egg sandwich/],
-  ['almond croissant', '', /unknown: almond croissant/],
+  ['egg sandwich', 'Egg sandwich 140'],
+  ['almond croissant', 'Almond croissant 90'],
   ['had 30g of protein', '', /unknown: .*30g/],
   // Unused words, unknown foods and implausible amounts are mentioned
   ['2 eggs and moussaka', 'Eggs 100', /unknown: moussaka/],
-  ['cauliflower rice', 'White rice 200', /didn’t use “cauliflower”/],
+  ['cauliflower rice', 'Cauliflower rice 120'],
   ['3 eggs without yolk', 'Eggs 150', /“without yolk”/],
   ['3 eggs at 8am', 'Eggs 150', /“at 8am”/],
   ['5kg chicken', '', /5,000 g and 8,250 kcal, which looks wrong/],
   ['1 kg almonds', '', /5,790 kcal, which looks wrong/],
-  ['2 litres of water', '', /Fuel tab/],
+  ['2 litres of water', '', /glass of water/],
   ["I didn't eat chicken", '', /didn’t log/],
 ];
 for (const [typed, want, mention] of FOOD) {
@@ -172,7 +172,7 @@ const SETS = [
   ['plank 2', '', /seconds or minutes/],
   ['yoga 30 min', 'Yoga min 0x30'],
   ['30 min walk', 'Walk min 0x30'],
-  ['ran 5 km in 30 min', 'Ran min 0x30', /“5 km”/],
+  ['ran 5 km in 30 min', 'Run min 0x30'],
   ['sun salutation 20 min', 'Sun Salutation A min 0x20'],
   // Names
   ['cable fly 2x12 at 15', 'Cable Fly 15x12 15x12'],
@@ -246,7 +246,7 @@ const save = () => {
 const FIXES = [
   ['3 eggs for lunch', 'correction that was breakfast', '0/Breakfast: Eggs 150'],
   ['3 eggs for lunch', '2 eggs, not 3', '0/Lunch: Eggs 100'],
-  ['3 eggs with veggies for lunch', 'no broccoli', '0/Lunch: Eggs 150'],
+  ['3 eggs with veggies for lunch', 'no veggies', '0/Lunch: Eggs 150'],
   ['2 slices of toast for lunch', 'rice instead of toast', '0/Lunch: White rice 200'],
   ['3 eggs for lunch', 'make it 2', '0/Lunch: Eggs 100'],
   ['10 almonds for lunch', 'make it 20', '0/Lunch: Almonds 24'],
@@ -297,7 +297,7 @@ const NEW = [
   ['how much protein is left?', 0, /g protein left today/],
   ['how much protein is left', 0, /g protein left today/],
   ['how many calories in 2 eggs?', 0, /148 kcal.*haven’t logged/],
-  ['should I eat rice or pasta?', 0, /left today/],
+  ['should I eat rice or pasta?', 0, /either fits/],
   ['did I eat enough chicken?', 0, /./],
   ['2 bananas. how much protein is left?', 1, /g protein left today/],
   ['can you log 2 bananas?', 1, /Here's what I found/],
@@ -364,8 +364,141 @@ told('yesterday I had 2 rotis for lunch', '2 rotis for lunch');
 send('actually yesterday was 5 rotis');
 check('yesterday’s rotis', getState().meals.map((m) => `${daysAgo(m.date)} ${foods(m.items)}`).sort(), ['0 Roti 80', '1 Roti 200']);
 
+// Deleting by asking.
+const oneLine = () => mealsOf() || 'nothing';
+told('3 eggs for lunch', 'breakfast was omlette with some veggies in it.');
+check('omelette', oneLine(), 'Breakfast: Eggs 100, Vegetables 100 | Lunch: Eggs 150');
+check('says what it deleted', send('remove the lunch log'), /Deleted today’s lunch \(eggs, 222 kcal\)/);
+check('the lunch log', oneLine(), 'Breakfast: Eggs 100, Vegetables 100');
+check('nothing left there', send('delete lunch'), /no lunch logged for today/);
+send('no veggies');
+check('still a food edit', oneLine(), 'Breakfast: Eggs 100');
+send('delete that');
+check('that', oneLine(), 'nothing');
+for (const ask of ['please delete my lunch', 'can you remove lunch?', 'remove today’s lunch entry', 'delete the lunch I logged', 'actually remove the lunch', 'undo lunch', 'get rid of the lunch log', 'remove the eggs']) {
+  told('2 rotis for dinner', '3 eggs for lunch');
+  send(ask);
+  check(ask, oneLine(), 'Dinner: Roti 80');
+}
+for (const ask of ['i didn’t have lunch', 'don’t delete lunch', 'what did I have for lunch?', 'remove the sauce from lunch', 'I didn’t like lunch', 'should I delete lunch?']) {
+  told('2 rotis for dinner', '3 eggs for lunch');
+  send(ask);
+  check(`${ask} (keeps it)`, oneLine(), 'Dinner: Roti 80 | Lunch: Eggs 150');
+}
+told('3 eggs and toast for lunch', '2 rotis for dinner');
+send('remove the toast from lunch');
+check('a food from a meal', oneLine(), 'Dinner: Roti 80 | Lunch: Eggs 150');
+told('3 eggs for lunch', 'a banana for lunch');
+check('two lunches (asks)', send('delete lunch'), /2 lunch entries for today/);
+check('two lunches (keeps)', getState().meals.length, 2);
+told('yesterday I had 3 eggs for lunch', '2 rotis for lunch');
+send('delete yesterday’s lunch');
+check('yesterday’s', getState().meals.map((m) => foods(m.items)), ['Roti 80']);
+told('bench 1x8 at 60', 'squat 1x5 at 100');
+check('part of a workout (asks)', send('delete that'), /part of a longer workout/);
+send('remove the workout');
+check('the workout', getState().workouts.length, 0);
+told('bench 2x8 at 60');
+send('remove the last set');
+check('not the whole workout', getState().workouts.length, 1);
+actions.clearSampleData();
+send('3 eggs for lunch');
+check('an unsaved card', [send('delete that'), getState().chat.some((m) => m.card)], ['Dropped it. Nothing was logged.', false]);
+told('2 omelettes for lunch');
+check('two omelettes', oneLine(), 'Lunch: Eggs 200');
+told('an omelette of 3 eggs for lunch');
+check('eggs said', oneLine(), 'Lunch: Eggs 150');
+
+// Everything else people ask: [message, what's logged after, the reply].
+const water = () => getState().waterMl[ago(0)] ?? 0;
+const DAY = ['yesterday I had 3 rotis for breakfast', '3 eggs for lunch', '2 rotis for breakfast', 'bench 2x8 at 60'];
+const all = () => [...getState().meals.map((m) => `${daysAgo(m.date)} ${m.slot}: ${foods(m.items)}`), ...getState().workouts.map((w) => sets(w.exercises.map((e) => ({ ...e, unit: e.unit ?? 'reps' }))))].sort().join(' | ');
+const [BASE, YB, L, B2, W] = ['', '1 Breakfast: Roti 120', '0 Lunch: Eggs 150', '0 Breakfast: Roti 80', `${BENCH} 60x8 60x8`];
+const logged = (...xs) => xs.filter(Boolean).sort().join(' | ');
+const SAME = logged(BASE, YB, L, B2, W);
+const ASKS = [
+  ['change lunch to 2 eggs', logged(YB, '0 Lunch: Eggs 100', B2, W)],
+  ['change the eggs to 4', logged(YB, '0 Lunch: Eggs 200', B2, W)],
+  ['the rotis were 3', logged(YB, L, '0 Breakfast: Roti 120', W)],
+  ['lunch was 2 eggs not 3', logged(YB, '0 Lunch: Eggs 100', B2, W)],
+  ['make lunch 200 g chicken', logged(YB, '0 Lunch: Chicken breast 200', B2, W)],
+  ['replace the eggs with chicken', logged(YB, '0 Lunch: Chicken breast 150', B2, W)],
+  ['swap eggs for tofu', logged(YB, '0 Lunch: Tofu 100', B2, W)],
+  ['Move lunch to dinner', logged(YB, '0 Dinner: Eggs 150', B2, W)],
+  ['move lunch to yesterday', logged(YB, '1 Lunch: Eggs 150', B2, W)],
+  ["move yesterday's breakfast to today", logged('0 Breakfast: Roti 120', L, B2, W)],
+  ['add toast to breakfast', logged(YB, L, '0 Breakfast: Roti 80, Bread 35', W)],
+  ['delete everything from today', YB, /2 meals and 1 workout/],
+  ["clear today's food", logged(YB, W)],
+  ['delete all my meals from yesterday', logged(L, B2, W)],
+  ['remove the last set', logged(YB, L, B2, `${BENCH} 60x8`)],
+  ['add another set of bench', logged(YB, L, B2, `${BENCH} 60x8 60x8 60x8`)],
+  ['add a set', logged(YB, L, B2, `${BENCH} 60x8 60x8 60x8`)],
+  ['change bench to 80 kg', logged(YB, L, B2, `${BENCH} 80x8 80x8`)],
+  ['delete bench', logged(YB, L, B2)],
+  ['delete lunch and add a banana to breakfast', logged(YB, '0 Breakfast: Roti 80, Banana 118', W)],
+  ['delete everything this month', SAME, /one day at a time/],
+  ['what did I eat today?', SAME, /roti 80 g.*eggs 150 g|eggs 150 g[^]*roti 80 g/],
+  ['what did I eat yesterday', SAME, /roti 120 g/],
+  ['show my lunch', SAME, /eggs 150 g/],
+  ['what did I train today', SAME, /2×8 at 60 kg/],
+  ["what's my workout today", SAME, /Next up/],
+  ['how much did I bench last time', SAME, /2×8 at 60 kg/],
+  ["what's my best bench?", SAME, /estimated max/],
+  ['how much water did I drink', SAME, /0 L of water/],
+  ['same breakfast as yesterday', SAME, /tap Save/],
+  ['edit lunch', SAME, /Opening/],
+  ['hi', SAME, /^Hi/],
+  ['thanks', SAME, /Anytime/],
+  ['help', SAME, /text a friend/],
+  ['I ate too much', SAME, /rarely matters/],
+  ['should I delete my lunch?', SAME, /./],
+  ['i weigh 740', SAME, /doesn’t look like/],
+];
+for (const [ask, after, reply] of ASKS) {
+  told(...DAY);
+  const said = send(ask);
+  check(ask, all(), after);
+  if (reply) check(`${ask} (reply)`, said, reply);
+  if (after !== SAME) {
+    send('undo');
+    check(`${ask}, undone`, all(), SAME);
+  }
+}
+told('3 eggs for lunch', 'a banana for lunch');
+send('delete both lunches');
+check('both lunches', oneLine(), 'nothing');
+told('3 eggs for lunch');
+for (const [ask, ml] of [['drank 500 ml of water', 500], ['had 2 glasses of water', 1000], ['a glass of water', 1250], ['remove 250 ml water', 1000], ['undo', 1250], ['set water to 2 litres', 2000], ['drank water', 2250], ['drank 90 litres of water', 2250], ['2 eggs boiled in water', 2250], ['coconut water', 2250]]) {
+  send(ask);
+  check(ask, water(), ml);
+}
+actions.clearSampleData();
+const mixed = replyTo('3 eggs and a glass of water');
+check('food and water', [water(), mixed.filter((m) => m.card).length], [250, 1]);
+const kg = () => getState().weights.at(-1)?.kg;
+for (const [ask, now] of [['i weigh 74.5 kg', 74.5], ['my weight is 74', 74], ['undo', 74.5], ['weight 165 lb', 74.8], ['i weigh 50', 74.8]]) {
+  send(ask);
+  check(ask, kg(), now);
+}
+send('set my protein goal to 150');
+check('a target', getState().goals.protein, 150);
+send('set calorie goal to 300');
+check('not a dangerous one', getState().goals.kcal >= 1200, true);
+told('3 eggs for lunch');
+send('bench 2x8 at 60');
+save();
+send('undo');
+check('undo a saved card', all(), L);
+told('3 eggs for lunch');
+send('delete lunch');
+sync.detach();
+sync.attach('b', null);
+send('undo');
+check('undo never crosses accounts', getState().meals.length, 0);
+sync.detach();
+
 // Two devices: each starts from the same copy, changes it, and the copies are merged.
-const { mergeStates, sync } = lib('store/index.js');
 const copy = () => ({ ...JSON.parse(JSON.stringify(getState())), accountId: 'a' });
 const names = (s) => s.workouts.flatMap((w) => w.exercises.map((e) => `${e.name} ${e.sets.length}`)).sort().join(', ');
 /** Runs `change` as one device starting from `from`, and gives that device's copy. */

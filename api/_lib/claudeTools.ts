@@ -1,4 +1,5 @@
-// The tools Claude can use on a person's Pulse data. There is no delete or settings tool.
+// The tools Claude can use on a person's Pulse data. It can't change settings, targets or the plan.
+// Editing and deleting need their own permission, on top of adding.
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
@@ -14,7 +15,9 @@ import {
   LogWrite,
   Meal,
   MealSlot,
+  replaceEntry,
   savePhotoMeal,
+  setWater,
   SLOTS,
   stateFull,
   validTz,
@@ -27,7 +30,7 @@ import { sql } from './db';
 const MAX_TEXT = 16 * 1024;
 const MAX_RANGE_DAYS = 92;
 
-export const INSTRUCTIONS = `Pulse is the user's own food, training and health log. These tools read it and add entries to it. They cannot delete entries or change settings.
+export const INSTRUCTIONS = `Pulse is the user's own food, training and health log. These tools read it, add entries, and correct or delete ones already there. They cannot change settings, targets or the training plan.
 
 Processing meal photos ("process my new Pulse photos"):
 1. Call list_pending_photos.
@@ -35,6 +38,14 @@ Processing meal photos ("process my new Pulse photos"):
 3. Estimate each food's portion in grams, then its kcal, protein, carbs and fat for that portion.
 4. Call save_meal_from_photo once. If the photo doesn't show food or you can't tell what it is, don't save it: ask the user.
 5. Finish with a short summary of what you saved.
+
+Changing or deleting an entry:
+1. Find it first with get_day, get_meals or get_workouts, and use its id. If more than one could be meant, ask which.
+2. To fix an entry, edit it; don't delete it and log it again. Send the whole list of foods or exercises as it should be, keeping everything the user didn't mention.
+3. Delete only what the user asked to delete. For more than one entry, list them and get a yes first.
+4. Say what changed. To undo a delete, log the entry again from the copy delete_entry returned.
+
+Messages may come from Coach, the simple chat inside Pulse, which passes on what it couldn't handle.
 
 Rules:
 - Nutrition worked out from a photo or a description is an estimate. Say so, and mention anything you were unsure of.
@@ -53,7 +64,7 @@ export class ToolError extends Error {
   }
 }
 
-export type Caller = { userId: string; enabled: boolean; writeEnabled: boolean; tz: string | null };
+export type Caller = { userId: string; enabled: boolean; writeEnabled: boolean; editEnabled: boolean; tz: string | null };
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 type Hints = { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
 type Tool = {
@@ -61,6 +72,8 @@ type Tool = {
   description: string;
   input: z.ZodObject;
   hints: Hints;
+  /** Changes or deletes entries already in the log, which has its own switch. */
+  edits?: boolean;
   run: (args: never, c: Caller) => Promise<Content[]>;
 };
 
@@ -109,6 +122,22 @@ const items = z
   .min(1)
   .max(30)
   .describe('Every food in the meal');
+const exercises = z
+  .array(
+    z
+      .strictObject({
+        name: label(80),
+        unit: z.enum(['reps', 'sec', 'min']).default('reps').describe('What "reps" counts: repetitions, seconds held or minutes'),
+        sets: z
+          .array(z.strictObject({ kg: z.number().min(0).max(1000).default(0).describe('Weight lifted; 0 for body weight'), reps: z.int().min(0).max(36_000), km: z.number().min(0).max(1000).optional().describe('Distance, for runs, rides, walks and swims; then reps is the minutes, or 0 if not said') }))
+          .min(1)
+          .max(50),
+      })
+      .refine((e) => e.sets.every((s) => (s.reps > 0 || (e.unit === 'min' && !!s.km)) && s.reps <= { reps: 1000, sec: 36_000, min: 1440 }[e.unit]), 'Each set needs 1 to 1000 reps, 36000 sec or 1440 min; only a distance can go without a time')
+  )
+  .min(1)
+  .max(30);
+const entryId = z.string().min(1).max(120).describe('The entry\'s id, from get_day, get_meals or get_workouts');
 const photoId = z.uuid().describe('Photo id from list_pending_photos');
 
 // ---- Dates -----------------------------------------------------------------------------
@@ -143,15 +172,16 @@ function sum(list: FoodItem[]) {
   return t;
 }
 
-const mealView = (m: Meal) => ({ date: m.date, time: m.time, slot: m.slot, title: m.title, items: m.items, totals: sum(m.items ?? []) });
+const mealView = (m: Meal) => ({ id: m.id, date: m.date, time: m.time, slot: m.slot, title: m.title, items: m.items, totals: sum(m.items ?? []) });
 
 const workoutView = (w: Workout) => ({
+  id: w.id,
   date: w.date,
   name: w.name,
   exercises: (w.exercises ?? []).map((e) => ({
     name: e.name,
     unit: e.unit ?? 'reps',
-    sets: (e.sets ?? []).filter((s) => s.done).map((s) => ({ kg: s.kg, reps: s.reps })),
+    sets: (e.sets ?? []).filter((s) => s.done).map((s) => ({ kg: s.kg, reps: s.reps, ...(s.km && { km: s.km }) })),
   })),
 });
 
@@ -194,6 +224,14 @@ async function log(c: Caller, name: string, args: unknown, w: LogWrite, result: 
   if (await stateFull(c.userId)) throw new ToolError('storage_full', 'This Pulse account is full.');
   const r = await writeLog(c.userId, `${name}:${JSON.stringify(args)}`, w, result);
   return text(r.repeated ? `Already logged in the last 2 minutes, so nothing was added again. ${r.result}` : r.result);
+}
+
+const missing = new ToolError('not_found', 'No such entry; it may have been deleted. Look it up again with get_day, get_meals or get_workouts.');
+
+/** Saves an edit or delete, unless the entry changed since it was read. */
+async function swap(c: Caller, field: 'meals' | 'workouts', from: Meal | Workout, to: Meal | Workout | null, gone: string[] = []) {
+  if (to && (await stateFull(c.userId))) throw new ToolError('storage_full', 'This Pulse account is full.');
+  if (!(await replaceEntry(c.userId, field, from, to, gone))) throw new ToolError('changed', 'This entry was just changed in Pulse. Look it up again, then retry.');
 }
 
 // ---- Tools -----------------------------------------------------------------------------
@@ -358,21 +396,7 @@ export const TOOLS: Record<string, Tool> = {
     description: 'Adds a finished workout with the sets the user did. Use the exercise names from get_plan where they match, so progress tracking works.',
     input: z.strictObject({
       name: label(80).describe('For example "Push" or "Morning run"'),
-      exercises: z
-        .array(
-          z
-            .strictObject({
-              name: label(80),
-              unit: z.enum(['reps', 'sec', 'min']).default('reps').describe('What "reps" counts: repetitions, seconds held or minutes'),
-              sets: z
-                .array(z.strictObject({ kg: z.number().min(0).max(1000).default(0).describe('Weight lifted; 0 for body weight'), reps: z.int().min(1).max(36_000) }))
-                .min(1)
-                .max(50),
-            })
-            .refine((e) => e.sets.every((s) => s.reps <= { reps: 1000, sec: 36_000, min: 600 }[e.unit]), 'That set is too long: at most 1000 reps, 36000 sec or 600 min')
-        )
-        .min(1)
-        .max(30),
+      exercises,
       date: whenDate,
       time: whenTime.describe('When it finished, HH:MM. Leave out for now'),
     }),
@@ -384,7 +408,7 @@ export const TOOLS: Record<string, Tool> = {
         date: at.date,
         name: a.name,
         finishedAt: a.date || a.time ? zonedMs(at.date, at.time, zone(c)) : Date.now(),
-        exercises: a.exercises.map((e) => ({ name: e.name, unit: e.unit, sets: e.sets.map((s) => ({ kg: s.kg, reps: s.reps, done: true })) })),
+        exercises: a.exercises.map((e) => ({ name: e.name, unit: e.unit, sets: e.sets.map((s) => ({ kg: s.kg, reps: s.reps, ...(s.km && { km: s.km }), done: true })) })),
         source: 'log',
         by: 'claude',
       };
@@ -413,6 +437,90 @@ export const TOOLS: Record<string, Tool> = {
       const at = when(c, a.date, undefined, '12:00');
       const kg = Math.round(a.kg * 10) / 10;
       return log(c, 'log_weight', a, { field: 'weights', entry: { date: at.date, kg } }, `Recorded ${kg} kg on ${at.date}.`);
+    },
+  }),
+
+  edit_meal: tool({
+    title: 'Edit a meal',
+    description: 'Corrects a meal already in the log: its foods and amounts, name, slot, day or time. Leave out what stays the same. "items" replaces the whole list, so include the foods that stay.',
+    input: z
+      .strictObject({ id: entryId, title: label(100).optional(), items: items.optional(), slot: z.enum(SLOTS).optional(), date: date.optional().describe('Moves it to this day, YYYY-MM-DD'), time: time.optional() }),
+    hints: REPLACE,
+    edits: true,
+    run: async (a, c) => {
+      const m = (await loadState(c.userId)).meals.find((x) => x.id === a.id);
+      if (!m) throw missing;
+      const at = a.date || a.time ? when(c, a.date ?? m.date, a.time ?? m.time, m.time) : { date: m.date, time: m.time };
+      const foods = a.items ? round(a.items) : m.items;
+      // A name made from the foods follows them; one the user gave stays.
+      const listed = m.title === m.items.map((i) => i.name).join(', ');
+      const next: Meal = { ...m, ...at, slot: a.slot ?? m.slot, items: foods, title: a.title ?? (listed ? foods.map((i) => i.name).join(', ') : m.title), editedAt: Date.now() };
+      await swap(c, 'meals', m, next);
+      return text(`Updated: ${mealLine(next)} It was: ${mealLine(m)}`);
+    },
+  }),
+
+  edit_workout: tool({
+    title: 'Edit a workout',
+    description: 'Corrects a finished workout already in the log: its exercises, sets, name or day. Leave out what stays the same. "exercises" replaces the whole list, so include the exercises and sets that stay.',
+    input: z.strictObject({ id: entryId, name: label(80).optional(), exercises: exercises.optional(), date: date.optional().describe('Moves it to this day, YYYY-MM-DD') }),
+    hints: REPLACE,
+    edits: true,
+    run: async (a, c) => {
+      const w = (await loadState(c.userId)).workouts.find((x) => x.id === a.id);
+      if (!w) throw missing;
+      const day = a.date && a.date !== w.date ? when(c, a.date, undefined, '18:00') : null;
+      const shift = day ? (daysBetween(w.date, day.date) * 86400_000) : 0;
+      const before = w.exercises.flatMap((e) => e.sets.flatMap((x) => (x.id ? [x.id] : [])));
+      const next: Workout = {
+        ...w,
+        name: a.name ?? w.name,
+        date: day?.date ?? w.date,
+        ...(w.startedAt && { startedAt: w.startedAt + shift }),
+        ...(w.finishedAt && { finishedAt: w.finishedAt + shift }),
+        editedAt: Date.now(),
+        ...(a.exercises && {
+          exercises: a.exercises.map((e) => ({ name: e.name, unit: e.unit, sets: e.sets.map((x) => ({ id: randomUUID(), kg: x.kg, reps: x.reps, ...(x.km && { km: x.km }), done: true })) })),
+          droppedSets: [...(w.droppedSets ?? []), ...before],
+        }),
+      };
+      await swap(c, 'workouts', w, next);
+      return text({ updated: workoutView(next), was: workoutView(w) });
+    },
+  }),
+
+  delete_entry: tool({
+    title: 'Delete a meal or workout',
+    description: 'Deletes one meal or workout from the log, by id. Only when the user asked for that entry to go; to correct one, use edit_meal or edit_workout. Returns a copy, so it can be logged again if they change their mind.',
+    input: z.strictObject({ id: entryId }),
+    hints: REPLACE,
+    edits: true,
+    run: async (a, c) => {
+      const s = await loadState(c.userId);
+      const m = s.meals.find((x) => x.id === a.id);
+      const w = s.workouts.find((x) => x.id === a.id);
+      if (m) {
+        await swap(c, 'meals', m, null, [m.id]);
+        return text({ deleted: 'meal', copy: mealView(m) });
+      }
+      if (!w) throw missing;
+      // Also which sets went, so a device that hasn't heard yet can't bring them back.
+      await swap(c, 'workouts', w, null, [w.id, ...(w.source === 'log' ? w.exercises.flatMap((e) => e.sets.flatMap((x) => (x.id ? [x.id] : []))) : [])]);
+      return text({ deleted: 'workout', copy: workoutView(w) });
+    },
+  }),
+
+  set_water: tool({
+    title: 'Correct a day\'s water',
+    description: 'Sets a day\'s water to a total, replacing what was there. 0 clears it. To add a drink, use log_water.',
+    input: z.strictObject({ ml: z.int().min(0).max(12_000).describe('The day\'s total, in millilitres'), date: whenDate }),
+    hints: REPLACE,
+    edits: true,
+    run: async (a, c) => {
+      const at = when(c, a.date, undefined, '12:00');
+      const was = (await loadState(c.userId)).waterMl[at.date] ?? 0;
+      await setWater(c.userId, at.date, a.ml);
+      return text(`Water on ${at.date} is now ${a.ml} ml. It was ${was} ml.`);
     },
   }),
 };
@@ -449,6 +557,7 @@ export async function callTool(name: string, args: unknown, c: Caller, onError: 
   try {
     if (!t) throw new ToolError('unknown_tool', 'Pulse has no such tool.');
     if (!c.enabled) throw new ToolError('disabled', 'The user has turned Claude access off in Pulse. They can turn it on in the app\'s settings.');
+    if (t.edits && c.writeEnabled && !c.editEnabled) throw new ToolError('edit_off', 'The user hasn\'t let Claude change or delete entries. They can turn on "Claude can edit and delete entries" in Pulse: Coach, then the sparkle icon.');
     if (!t.hints.readOnlyHint && !c.writeEnabled) throw new ToolError('read_only', 'The user lets Claude read Pulse but not add to it. They can change this in the app\'s settings.');
     const parsed = t.input.safeParse(args ?? {});
     if (!parsed.success) throw new ToolError('invalid_input', `Invalid input. ${z.prettifyError(parsed.error).slice(0, 1000)}`);

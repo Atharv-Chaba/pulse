@@ -1,6 +1,6 @@
 // /api/claude/:action (the app's side of the Claude connector; cookie session)
 //   GET    status      connection, settings, waiting photos and recent activity; ?tz= is remembered
-//   PUT    settings    {enabled?, writeEnabled?, chatUrl?}
+//   PUT    settings    {enabled?, writeEnabled?, editEnabled?, chatUrl?}
 //   POST   photo       {image, date, time, slot, note?} queues a meal photo for Claude
 //   DELETE photo       ?id= drops a waiting photo
 //   GET    image       ?id= the photo itself, until its meal is saved
@@ -35,7 +35,7 @@ const waitingPhoto = (r: Row) => ({ id: r.id, date: r.date, time: r.time, slot: 
 
 async function status(userId: unknown) {
   const [settings, waiting, activity] = await Promise.all([
-    sql`SELECT s.enabled, s.write_enabled, s.chat_url, st.updated_at,
+    sql`SELECT s.enabled, s.write_enabled, s.edit_enabled, s.chat_url, st.updated_at,
         EXISTS (SELECT 1 FROM oauth_grants g JOIN oauth_tokens t ON t.grant_id = g.id
           WHERE g.user_id = u.id AND g.revoked_at IS NULL AND t.used_at IS NULL AND t.expires_at > now()) AS connected
       FROM users u LEFT JOIN claude_settings s ON s.user_id = u.id LEFT JOIN user_state st ON st.user_id = u.id
@@ -51,6 +51,7 @@ async function status(userId: unknown) {
     connected: s.connected === true,
     enabled: s.enabled !== false,
     writeEnabled: s.write_enabled !== false,
+    editEnabled: s.edit_enabled === true,
     chatUrl: s.chat_url ?? null,
     waiting: waiting.map(waitingPhoto),
     activity: activity.map((a) => ({ tool: a.tool, ok: a.ok, at: ms(a.created_at) })),
@@ -61,18 +62,20 @@ async function status(userId: unknown) {
 async function saveSettings(req: Request, userId: unknown) {
   const b = await readObject(req, 4096);
   const flag = (v: unknown) => v === undefined || typeof v === 'boolean';
-  if (!b || !flag(b.enabled) || !flag(b.writeEnabled)) return bad('bad-settings');
+  if (!b || !flag(b.enabled) || !flag(b.writeEnabled) || !flag(b.editEnabled)) return bad('bad-settings');
   const setUrl = b.chatUrl !== undefined;
   if (setUrl && b.chatUrl !== null && !(typeof b.chatUrl === 'string' && b.chatUrl.length <= 500 && CHAT_URL.test(b.chatUrl))) return bad('bad-chat-url');
   const enabled = b.enabled ?? null;
   const write = b.writeEnabled ?? null;
+  const edit = b.editEnabled ?? null;
   const url = b.chatUrl ?? null;
   await sql`
-    INSERT INTO claude_settings (user_id, enabled, write_enabled, chat_url)
-    VALUES (${userId}, COALESCE(${enabled}::boolean, true), COALESCE(${write}::boolean, true), ${url}::text)
+    INSERT INTO claude_settings (user_id, enabled, write_enabled, edit_enabled, chat_url)
+    VALUES (${userId}, COALESCE(${enabled}::boolean, true), COALESCE(${write}::boolean, true), COALESCE(${edit}::boolean, false), ${url}::text)
     ON CONFLICT (user_id) DO UPDATE SET
       enabled = COALESCE(${enabled}::boolean, claude_settings.enabled),
       write_enabled = COALESCE(${write}::boolean, claude_settings.write_enabled),
+      edit_enabled = COALESCE(${edit}::boolean, claude_settings.edit_enabled),
       chat_url = CASE WHEN ${setUrl}::boolean THEN EXCLUDED.chat_url ELSE claude_settings.chat_url END`;
   return status(userId);
 }

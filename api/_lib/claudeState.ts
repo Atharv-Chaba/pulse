@@ -7,16 +7,19 @@ import { addDays, DAY_RE } from './googleDays';
 
 export type MealSlot = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
 export type FoodItem = { name: string; grams: number; kcal: number; protein: number; carbs: number; fat: number };
-export type Meal = { id: string; date: string; time: string; slot: MealSlot; title: string; items: FoodItem[]; source: string };
+export type Meal = { id: string; date: string; time: string; slot: MealSlot; title: string; items: FoodItem[]; source: string; editedAt?: number };
 export type Workout = {
   id: string;
   date: string;
   name: string;
   startedAt?: number;
   finishedAt?: number;
-  exercises: { name: string; unit?: 'reps' | 'sec' | 'min'; sets: { kg: number; reps: number; done: boolean }[] }[];
+  exercises: { name: string; unit?: 'reps' | 'sec' | 'min'; sets: { id?: string; kg: number; reps: number; km?: number; done: boolean }[] }[];
   source?: 'plan' | 'log';
   by?: 'claude';
+  editedAt?: number;
+  /** Sets edited out, so another device's copy can't bring them back. */
+  droppedSets?: string[];
 };
 export type Health = { date: string; steps: number; activeKcal: number; restingKcal: number; sleepMin: number; hrv: number; restingHr: number };
 export type AppState = {
@@ -187,6 +190,42 @@ export async function writeLog(userId: string, call: string, w: LogWrite, result
   if (Number(rows[0].claimed)) return { repeated: false, result };
   const prior = await sql`SELECT result FROM claude_log_calls WHERE user_id = ${userId} AND key = ${key}`;
   return { repeated: true, result: String(prior[0]?.result ?? result) };
+}
+
+/**
+ * Swaps an entry for its edited copy, or takes it out (`to` null). Only if it's still exactly what
+ * was read: false means it changed meanwhile. `gone` tells other devices what was deleted.
+ */
+export async function replaceEntry(userId: string, field: 'meals' | 'workouts', from: Meal | Workout, to: Meal | Workout | null, gone: string[] = []) {
+  const was = JSON.stringify(from);
+  const now = JSON.stringify(to);
+  const rows = await sql`
+    UPDATE user_state s SET
+      data = s.data
+        || jsonb_build_object(${field}::text, COALESCE((
+          SELECT jsonb_agg(CASE WHEN x = ${was}::jsonb THEN ${now}::jsonb ELSE x END ORDER BY n)
+          FROM jsonb_array_elements(s.data->${field}::text) WITH ORDINALITY AS t(x, n)
+          WHERE x <> ${was}::jsonb OR ${to !== null}::boolean), '[]'::jsonb))
+        || jsonb_build_object('removed', (
+          SELECT COALESCE(jsonb_agg(x ORDER BY n), '[]'::jsonb) FROM (
+            SELECT x, n FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data->'removed') = 'array' THEN s.data->'removed' ELSE '[]'::jsonb END || ${JSON.stringify(gone)}::jsonb) WITH ORDINALITY AS t(x, n)
+            ORDER BY n DESC LIMIT 2000) r)),
+      updated_at = GREATEST(date_trunc('milliseconds', now()), date_trunc('milliseconds', s.updated_at) + interval '1 millisecond')
+    WHERE s.user_id = ${userId} AND jsonb_typeof(s.data->${field}::text) = 'array'
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.data->${field}::text) x WHERE x = ${was}::jsonb)
+    RETURNING s.user_id`;
+  return rows.length > 0;
+}
+
+/** Sets a day's water to a total. */
+export async function setWater(userId: string, date: string, ml: number) {
+  await sql`
+    UPDATE user_state s SET
+      data = s.data
+        || jsonb_build_object('waterMl', CASE WHEN jsonb_typeof(s.data->'waterMl') = 'object' THEN s.data->'waterMl' ELSE '{}'::jsonb END || jsonb_build_object(${date}::text, ${ml}::int))
+        || jsonb_build_object('savedAt', COALESCE((s.data->>'savedAt')::numeric, 0) + 1),
+      updated_at = GREATEST(date_trunc('milliseconds', now()), date_trunc('milliseconds', s.updated_at) + interval '1 millisecond')
+    WHERE s.user_id = ${userId}`;
 }
 
 export type PhotoSave = { status: 'saved' | 'existing'; meal: Meal } | { status: 'removed' } | { status: 'missing' };

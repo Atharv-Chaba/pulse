@@ -9,10 +9,11 @@ import { Icon } from '@/components/icon';
 import { MacroLine } from '@/components/log-cards';
 import { removeWithUndo } from '@/components/undo';
 import { Button, Card, Chip, IconButton, Row, Screen, Segmented, T } from '@/components/ui';
+import { isActivity } from '@/lib/activities';
 import { confirmThen } from '@/lib/confirm';
 import { addDays, fmtNum, fromKey, uid } from '@/lib/dates';
-import { EXERCISES, matchExercise, unitOf } from '@/lib/exercises';
-import { FoodItem, FOODS, itemFor, scaleItem, totals } from '@/lib/foods';
+import { ALL_EXERCISES, matchExercise, unitOf } from '@/lib/exercises';
+import { FoodItem, FOODS, itemFor, scaleItem, totals, onlyKcal } from '@/lib/foods';
 import { goBack } from '@/lib/nav';
 import { parseLog } from '@/lib/parse';
 import { useToday } from '@/lib/today';
@@ -176,8 +177,14 @@ function EditMeal({ meal, gone }: { meal: Meal; gone: boolean }) {
           <Row key={r.key} gap={8} style={{ minHeight: 48 }}>
             <View style={{ flex: 1, gap: 2 }}>
               <T v="strong">{r.item.name}</T>
-              <T v="small">{fmtNum(r.item.kcal)} kcal · {r.item.protein} g protein</T>
+              <T v="small">{r.base.grams > 0 ? `${fmtNum(r.item.kcal)} kcal · ${r.item.protein} g protein` : onlyKcal(r.item) ? 'Calories only' : `${r.item.protein} g protein`}</T>
             </View>
+            {!r.base.grams && (
+              <>
+                <Amount label={`${r.item.name}, calories`} value={r.item.kcal} step={50} min={1} max={10000} onChange={(kcal) => setRows((xs) => xs.map((x) => (x.key === r.key ? { ...x, item: { ...x.item, kcal: Math.round(kcal) } } : x)))} />
+                <T v="small">kcal</T>
+              </>
+            )}
             {r.base.grams > 0 && (
               <>
                 <Amount
@@ -194,7 +201,7 @@ function EditMeal({ meal, gone }: { meal: Meal; gone: boolean }) {
             <RemoveButton label={`Remove ${r.item.name}`} onPress={() => setRows((xs) => xs.filter((x) => x.key !== r.key))} />
           </Row>
         ))}
-        {items.length > 0 && <MacroLine {...totals(items)} />}
+        {items.length > 0 && <MacroLine {...totals(items)} bare={items.every(onlyKcal)} />}
         <AddFood text={text} setText={setText} onAdd={add} />
       </Card>
     </Frame>
@@ -204,19 +211,19 @@ function EditMeal({ meal, gone }: { meal: Meal; gone: boolean }) {
 // ---- Workouts --------------------------------------------------------------------
 
 /** `id` stays with a saved set, so a merge with another device knows which sets were edited. */
-type SetRow = { key: string; id?: string; kg: number; reps: number };
+type SetRow = { key: string; id?: string; kg: number; reps: number; km?: number };
 type ExerciseRow = { key: string; from: WorkoutExercise; sets: SetRow[] };
-const exerciseRow = (e: WorkoutExercise): ExerciseRow => ({ key: uid(), from: e, sets: e.sets.filter((x) => x.done).map((x) => ({ key: uid(), id: x.id, kg: x.kg, reps: x.reps })) });
-const toExercise = (r: ExerciseRow): WorkoutExercise => ({ ...r.from, sets: r.sets.map(({ id, kg, reps }) => ({ ...(id && { id }), kg, reps, done: true })) });
+const exerciseRow = (e: WorkoutExercise): ExerciseRow => ({ key: uid(), from: e, sets: e.sets.filter((x) => x.done).map((x) => ({ key: uid(), id: x.id, kg: x.kg, reps: x.reps, km: x.km })) });
+const toExercise = (r: ExerciseRow): WorkoutExercise => ({ ...r.from, sets: r.sets.map(({ id, kg, reps, km }) => ({ ...(id && { id }), kg, reps, ...(km && { km }), done: true })) });
 const UNIT = { reps: 'reps', sec: 'sec', min: 'min' } as const;
 
 function AddExercise({ text, setText, onAdd }: { text: string; setText: (t: string) => void; onAdd: (xs: WorkoutExercise[]) => void }) {
   const [note, setNote] = useState('');
   const q = text.trim().toLowerCase();
-  const matches = q.length > 1 ? EXERCISES.filter((e) => [e.name.toLowerCase(), ...e.aliases].some((a) => a.includes(q))).slice(0, 4) : [];
+  const matches = q.length > 1 ? ALL_EXERCISES.filter((e) => [e.name.toLowerCase(), ...e.aliases].some((a) => a.includes(q))).slice(0, 4) : [];
   const blank = (name: string): WorkoutExercise => {
-    const unit = unitOf(EXERCISES.find((e) => e.name === name));
-    return { name, unit, sets: [{ kg: 0, reps: unit === 'sec' ? 30 : 10, done: true }] };
+    const unit = unitOf(ALL_EXERCISES.find((e) => e.name === name));
+    return { name, unit, sets: [{ kg: 0, reps: unit === 'reps' ? 10 : 30, done: true }] };
   };
   function add(xs: WorkoutExercise[]) {
     onAdd(xs);
@@ -230,7 +237,7 @@ function AddExercise({ text, setText, onAdd }: { text: string; setText: (t: stri
       add(found.map((e) => ({ name: e.name, unit: e.unit, sets: e.sets.map((x) => ({ ...x, done: true })) })));
       setNote(notes.join(' '));
     } else if (named) add([blank(named.name)]);
-    else setNote('I didn’t recognise that. Try “squat 3x8 at 80”.');
+    else setNote(notes.join(' ') || 'I didn’t recognise that. Try “squat 3x8 at 80” or “ran 5 km in 30 min”.');
   }
   return (
     <Field label="Add exercise" hint={note}>
@@ -257,6 +264,7 @@ function EditWorkout({ workout, gone }: { workout: Workout; gone: boolean }) {
   const exercises = rows.map(toExercise);
   const setsChanged = JSON.stringify(exercises) !== first;
   const dirty = setsChanged || date !== workout.date;
+  const empty = rows.find((r) => r.sets.some((x) => !x.reps && !x.km));
 
   const change = (key: string, fn: (sets: SetRow[]) => SetRow[]) =>
     setRows((xs) => xs.map((x) => (x.key === key ? { ...x, sets: fn(x.sets) } : x)).filter((x) => x.sets.length));
@@ -287,14 +295,17 @@ function EditWorkout({ workout, gone }: { workout: Workout; gone: boolean }) {
   }
 
   return (
-    <Frame title="Edit workout" dirty={dirty} pending={text.trim()} canSave={rows.length > 0} blocked="Add at least one exercise, or delete this workout." gone={gone} onSave={save} onDelete={() => { removeWithUndo(workout); goBack(); }}>
+    <Frame title="Edit workout" dirty={dirty} pending={text.trim()} canSave={rows.length > 0 && !empty} blocked={empty ? `Enter minutes or km for ${empty.from.name}, or remove it.` : 'Add at least one exercise, or delete this workout.'} gone={gone} onSave={save} onDelete={() => { removeWithUndo(workout); goBack(); }}>
       <Card>
         <T v="strong">{workout.name}</T>
         <DayPicker value={date} onChange={setDate} />
       </Card>
       {rows.map((r) => {
         const unit = r.from.unit ?? 'reps';
-        const weighted = unit === 'reps' || r.sets.some((x) => x.kg > 0);
+        // Activities have minutes and km; only lifts have a weight.
+        const activity = isActivity(r.from);
+        const far = activity && unit === 'min';
+        const weighted = !activity && (unit === 'reps' || r.sets.some((x) => x.kg > 0));
         return (
           <Card key={r.key} style={{ gap: 8 }}>
             <Row>
@@ -305,6 +316,7 @@ function EditWorkout({ workout, gone }: { workout: Workout; gone: boolean }) {
               {!narrow && <View style={{ width: 16 }} />}
               {weighted && <T v="small" style={{ flex: 1, textAlign: 'center' }}>kg</T>}
               <T v="small" style={{ flex: 1, textAlign: 'center' }}>{UNIT[unit]}</T>
+              {far && <T v="small" style={{ flex: 1, textAlign: 'center' }}>km</T>}
               {!narrow && <View style={{ width: 34 }} />}
             </Row>
             {r.sets.map((x, i) => {
@@ -314,7 +326,8 @@ function EditWorkout({ workout, gone }: { workout: Workout; gone: boolean }) {
               const amounts = (
                 <>
                   {weighted && <Amount label={`${r.from.name} set ${i + 1} weight`} unit="kg" value={x.kg} step={2.5} max={1000} onChange={(kg) => edit({ kg })} style={{ flex: 1 }} />}
-                  <Amount label={`${r.from.name} set ${i + 1}`} unit={UNIT[unit]} value={x.reps} step={unit === 'sec' ? 5 : 1} min={1} max={3600} onChange={(n) => edit({ reps: Math.round(n) || 1 })} style={{ flex: 1 }} />
+                  <Amount label={`${r.from.name} set ${i + 1}`} unit={UNIT[unit]} value={x.reps} step={unit === 'reps' ? 1 : 5} min={far ? 0 : 1} max={far ? 600 : unit === 'reps' && activity ? 10000 : 3600} onChange={(n) => edit({ reps: far ? n : Math.round(n) || 1 })} style={{ flex: 1 }} />
+                  {far && <Amount label={`${r.from.name} set ${i + 1} distance`} unit="km" value={x.km ?? 0} step={0.5} max={400} onChange={(km) => edit({ km: km || undefined })} style={{ flex: 1 }} />}
                 </>
               );
               return narrow ? (
@@ -330,7 +343,7 @@ function EditWorkout({ workout, gone }: { workout: Workout; gone: boolean }) {
                 </Row>
               );
             })}
-            <Button title="Add set" kind="ghost" onPress={() => change(r.key, (sets) => [...sets, { ...sets[sets.length - 1], id: undefined, key: uid() }])} />
+            <Button title={far ? 'Add another time' : 'Add set'} kind="ghost" onPress={() => change(r.key, (sets) => [...sets, { ...sets[sets.length - 1], id: undefined, key: uid() }])} />
           </Card>
         );
       })}

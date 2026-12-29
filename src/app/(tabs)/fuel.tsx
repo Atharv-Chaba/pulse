@@ -144,7 +144,7 @@ export default function FuelScreen() {
                   <T v="strong">{slot}</T>
                   {!opened && (
                     <T v="small" numberOfLines={2}>
-                      {items.length ? items.map((x) => `${x.name} ${x.grams} g`).join(', ') : day === today && slot === nextSlot ? 'Next up: tell Coach or snap a photo' : 'Not logged'}
+                      {items.length ? items.map((x) => (x.grams ? `${x.name} ${x.grams} g` : x.name)).join(', ') : day === today && slot === nextSlot ? 'Next up: tell Coach or snap a photo' : 'Not logged'}
                     </T>
                   )}
                 </View>

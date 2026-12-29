@@ -57,7 +57,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:api": "tsc -p api --noEmit false --rootDir api --outDir node_modules/.cache/api-test && node api/_tests/connector.test.cjs",
-    "test:app": "tsc -p src/lib/_tests && node src/lib/_tests/logger.test.cjs && node src/lib/_tests/accounts.test.cjs",
+    "test:app": "tsc -p src/lib/_tests && for t in src/lib/_tests/*.test.cjs; do node $t || exit 1; done",
     "build:web": "expo export --platform web && node scripts/pwa-postbuild.mjs"
   },
   "private": true

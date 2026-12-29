@@ -130,7 +130,10 @@ export const denied = (r: AuthorizeRequest) => backTo(r.redirectUri, r.state, { 
 /** Stores a 5-minute single-use code for this user and returns where to send them. */
 export async function approve(userId: unknown, r: AuthorizeRequest) {
   const code = randomBytes(32).toString('base64url');
-  await sql`INSERT INTO oauth_codes (code_hash, user_id, client_hash, redirect_uri, challenge, expires_at)
+  // The approval screen says it can edit and delete, so approving turns that on.
+  await sql`WITH s AS (INSERT INTO claude_settings (user_id, edit_enabled) VALUES (${userId}, true)
+      ON CONFLICT (user_id) DO UPDATE SET edit_enabled = true)
+    INSERT INTO oauth_codes (code_hash, user_id, client_hash, redirect_uri, challenge, expires_at)
     VALUES (${hashToken(code)}, ${userId}, ${r.clientHash}, ${r.redirectUri}, ${r.challenge}, now() + interval '5 minutes')`;
   return backTo(r.redirectUri, r.state, { code });
 }
@@ -254,10 +257,10 @@ export async function bearerUser(req: Request) {
   const t = /^Bearer\s+([A-Za-z0-9_-]{1,200})$/i.exec((req.headers.get('authorization') ?? '').trim())?.[1];
   if (!t) return null;
   const rows = await sql`
-    SELECT t.user_id, COALESCE(s.enabled, true) AS enabled, COALESCE(s.write_enabled, true) AS write_enabled, s.tz
+    SELECT t.user_id, COALESCE(s.enabled, true) AS enabled, COALESCE(s.write_enabled, true) AS write_enabled, COALESCE(s.edit_enabled, false) AS edit_enabled, s.tz
     FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id LEFT JOIN claude_settings s ON s.user_id = t.user_id
     WHERE t.token_hash = ${hashToken(t)} AND t.kind = 'access' AND t.expires_at > now() AND g.revoked_at IS NULL`;
   if (!rows.length) return null;
   const r = rows[0];
-  return { userId: String(r.user_id), enabled: r.enabled === true, writeEnabled: r.write_enabled === true, tz: (r.tz as string | null) ?? null };
+  return { userId: String(r.user_id), enabled: r.enabled === true, writeEnabled: r.write_enabled === true, editEnabled: r.edit_enabled === true, tz: (r.tz as string | null) ?? null };
 }

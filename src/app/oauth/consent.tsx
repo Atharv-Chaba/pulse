@@ -165,11 +165,11 @@ export default function ConsentScreen() {
           <T v="strong">It can</T>
           <Permission icon="check" text="Read your meals, workouts, health data and goals, and photos you save for it" />
           <Permission icon="check" text="Add meals, workouts, water and weight" />
+          <Permission icon="check" text="Edit and delete meals, workouts and water already in your log" />
         </View>
         <View style={{ gap: 10 }}>
           <T v="strong">It can’t</T>
-          <Permission icon="close" text="Delete anything" />
-          <Permission icon="close" text="Change your settings" />
+          <Permission icon="close" text="Change your settings, targets or plan" />
           <Permission icon="close" text="See your password" />
         </View>
       </Card>

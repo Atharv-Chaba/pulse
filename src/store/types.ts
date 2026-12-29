@@ -18,7 +18,15 @@ export type Meal = {
 };
 
 /** `id`: given to sets told to Coach, so two devices can add to the same day's log. */
-export type WorkoutSet = { kg: number; reps: number; done: boolean; id?: string };
+export type WorkoutSet = {
+  kg: number;
+  /** Seconds or minutes when the exercise's unit says so. 0 for a distance told without its time. */
+  reps: number;
+  /** Distance of an activity, when it was told. */
+  km?: number;
+  done: boolean;
+  id?: string;
+};
 export type WorkoutExercise = {
   name: string;
   sets: WorkoutSet[];
@@ -78,6 +86,8 @@ export type ChatMessage = {
   role: 'user' | 'coach';
   text?: string;
   card?: ChatCard;
+  /** A question to offer the person's own Claude, word for word. */
+  claude?: string;
   /** The last message when this card was last corrected: what "it" means next. */
   touched?: string;
   /** Last correction (ms), so a sync keeps the newest version. */
