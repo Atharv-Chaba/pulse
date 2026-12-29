@@ -197,7 +197,7 @@ export default function ConnectScreen() {
 
       {!demo && !link && !appleSetup && !busy && (
         <>
-          <SourceCard icon="heart" title="Google Health" detail="Fitbit and Pixel Watch, one tap with your Google account" onPress={() => connectHealth(googleHealth)} />
+          {account.google && <SourceCard icon="heart" title="Google Health" detail="Fitbit and Pixel Watch, one tap with your Google account" onPress={() => connectHealth(googleHealth)} />}
           <SourceCard icon="progress" title="Apple Health" detail="iPhone and Apple Watch, via a Shortcut that uploads once a day" onPress={() => setAppleSetup(true)} />
           {error && <T style={{ color: colors.calories }}>{error}</T>}
           <T v="small" style={{ lineHeight: 18 }}>

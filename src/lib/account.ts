@@ -20,9 +20,9 @@ export type AccountUser = {
  */
 export type AccountStatus = 'loading' | 'signed-out' | 'signed-in' | 'offline' | 'local';
 
-type Snapshot = { status: AccountStatus; user: AccountUser | null; syncError: string | null };
+type Snapshot = { status: AccountStatus; user: AccountUser | null; syncError: string | null; google: boolean };
 
-let snap: Snapshot = { status: 'loading', user: null, syncError: null };
+let snap: Snapshot = { status: 'loading', user: null, syncError: null, google: false };
 const listeners = new Set<() => void>();
 function setSnap(patch: Partial<Snapshot>) {
   snap = { ...snap, ...patch };
@@ -135,10 +135,14 @@ export async function bootAccount() {
   if (wantsDemo && !accountId && !profile) return startDemo();
   if (isDemo(getState())) return setSnap({ status: 'local', user: null });
   try {
-    const { user } = await api<{ user: AccountUser }>('/api/auth/me');
+    const { user, google } = await api<{ user: AccountUser; google: boolean }>('/api/auth/me');
+    setSnap({ google });
     await signedIn(user);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return signedOut();
+    if (e instanceof ApiError && e.status === 401) {
+      setSnap({ google: e.body.google === true });
+      return signedOut();
+    }
     // No server (local dev preview), no database yet, or no network: keep using this device's data.
     const local = e instanceof ApiError && (e.body.error === 'no-server' || e.body.error === 'setup');
     setSnap({ status: getState().accountId && !local ? 'offline' : local ? 'local' : 'signed-out' });
@@ -164,6 +168,7 @@ export function startDemo() {
 export function exitDemo() {
   sync.detach();
   signedOut();
+  void bootAccount(); // the demo skips the server, so find out now what it offers
 }
 
 export function continueWithGoogle() {

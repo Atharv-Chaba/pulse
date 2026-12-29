@@ -134,7 +134,7 @@ export default function OnboardingScreen() {
             </Row>
           ) : (
             <>
-              <SourceOption
+              {account.google && <SourceOption
                 icon="heart"
                 title="Google Health"
                 detail="Fitbit and Pixel Watch, via your Google account"
@@ -144,7 +144,7 @@ export default function OnboardingScreen() {
                   if (link?.provider === 'googlehealth') return setStep('about');
                   googleHealth.requestAccess();
                 }}
-              />
+              />}
               <SourceOption
                 icon="progress"
                 title="Apple Health"

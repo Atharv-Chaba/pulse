@@ -73,7 +73,8 @@ npx expo lint         # lint
 
 - Coach uses an on-device parser and a small food table. It logs meals and workouts but doesn't hold a conversation yet.
 - Meal photo recognition returns a sample estimate, not a real one.
-- The live site runs the demo only for now. Accounts, sync and health connections are built, but need a database and Google keys that aren't set up there yet.
+- On the live site you can sign up with email and connect Apple Health. Google sign-in and Google Health are built but not switched on there yet.
+- There's no email verification or password reset yet.
 - Pulse is not a medical device. Its scores and targets are general guidance.
 
 ## Layout

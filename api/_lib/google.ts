@@ -27,6 +27,11 @@ export function env(name: 'GOOGLE_CLIENT_ID' | 'GOOGLE_CLIENT_SECRET' | 'GH_COOK
   return v;
 }
 
+/** Whether this deployment has Google keys; the app hides its Google buttons without them. */
+export function googleConfigured() {
+  return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GH_COOKIE_SECRET);
+}
+
 export function redirectUri(req: Request) {
   return `${new URL(req.url).origin}/api/google/callback`;
 }

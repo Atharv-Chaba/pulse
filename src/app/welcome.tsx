@@ -6,7 +6,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, View } fr
 import { Field, TextField } from '@/components/form';
 import { Icon } from '@/components/icon';
 import { Button, Card, Row, Screen, T } from '@/components/ui';
-import { ApiError, continueWithGoogle, logIn, signUp, startDemo } from '@/lib/account';
+import { ApiError, continueWithGoogle, logIn, signUp, startDemo, useAccount } from '@/lib/account';
 import { colors, fonts } from '@/theme/tokens';
 
 const ERRORS: Record<string, string> = {
@@ -18,6 +18,7 @@ const ERRORS: Record<string, string> = {
 
 export default function WelcomeScreen() {
   const params = useLocalSearchParams<{ error?: string }>();
+  const { google } = useAccount();
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -52,12 +53,16 @@ export default function WelcomeScreen() {
         </View>
 
         <Card style={{ gap: 14 }}>
-          <Button title="Continue with Google" onPress={continueWithGoogle} />
-          <Row gap={10}>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
-            <T v="small">or with email</T>
-            <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
-          </Row>
+          {google && (
+            <>
+              <Button title="Continue with Google" onPress={continueWithGoogle} />
+              <Row gap={10}>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+                <T v="small">or with email</T>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+              </Row>
+            </>
+          )}
           {mode === 'signup' && (
             <Field label="Name">
               <TextField label="Name" value={name} onChangeText={setName} placeholder="What should Coach call you?" autoComplete="name" />
@@ -81,7 +86,7 @@ export default function WelcomeScreen() {
           {busy ? (
             <ActivityIndicator color={colors.accent} />
           ) : (
-            <Button title={mode === 'signup' ? 'Create account' : 'Log in'} kind="secondary" onPress={submit} disabled={!email || !password} />
+            <Button title={mode === 'signup' ? 'Create account' : 'Log in'} kind={google ? 'secondary' : undefined} onPress={submit} disabled={!email || !password} />
           )}
         </Card>
 

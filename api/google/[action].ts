@@ -13,6 +13,7 @@ import {
   cookie,
   env,
   exchangeCode,
+  googleConfigured,
   healthGet,
   HealthApiError,
   json,
@@ -33,17 +34,6 @@ function redirect(req: Request, path: string, cookies: string[] = []) {
   const headers = new Headers({ Location: new URL(path, req.url).toString() });
   for (const c of cookies) headers.append('Set-Cookie', c);
   return new Response(null, { status: 302, headers });
-}
-
-function configured() {
-  try {
-    env('GOOGLE_CLIENT_ID');
-    env('GOOGLE_CLIENT_SECRET');
-    env('GH_COOKIE_SECRET');
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Screens Google Health sign-in may return to. */
@@ -154,7 +144,7 @@ async function disconnect(req: Request) {
 
 export async function GET(req: Request) {
   const a = action(req);
-  if ((a === 'login' || a === 'start') && !configured()) {
+  if ((a === 'login' || a === 'start') && !googleConfigured()) {
     return redirect(req, a === 'login' ? '/welcome?error=setup' : '/connect?google=error&reason=setup');
   }
   if (a === 'login') return startOAuth(req, 'login');

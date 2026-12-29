@@ -2,7 +2,7 @@
 //   POST signup  {email, password, name}
 //   POST login   {email, password}
 //   POST logout
-//   GET  me      the signed-in user, or 401
+//   GET  me      the signed-in user, or 401; either way, whether Google is set up
 import {
   clearSessionCookie,
   currentUser,
@@ -15,7 +15,7 @@ import {
   verifyPassword,
 } from '../_lib/auth';
 import { DatabaseNotConfigured, sql } from '../_lib/db';
-import { json } from '../_lib/google';
+import { googleConfigured, json } from '../_lib/google';
 
 const action = (req: Request) => new URL(req.url).pathname.split('/').pop() ?? '';
 
@@ -53,8 +53,8 @@ async function me(req: Request) {
   // keeps working on-device) instead of sending everyone to a sign-up that can't succeed.
   await sql`SELECT 1`;
   const user = await currentUser(req);
-  if (!user) return json({ error: 'signed-out' }, { status: 401 });
-  return json({ user: publicUser(user) });
+  if (!user) return json({ error: 'signed-out', google: googleConfigured() }, { status: 401 });
+  return json({ user: publicUser(user), google: googleConfigured() });
 }
 
 async function run(fn: () => Promise<Response>) {
