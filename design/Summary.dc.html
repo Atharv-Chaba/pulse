@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Day summary</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; padding: 58px 18px 34px; gap: 12px">
+  <header style="display: flex; align-items: center; gap: 12px">
+    <a href="Main.dc.html" aria-label="Back to Today" style="width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: #F2F4F7; background: #15191F">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+    </a>
+    <div style="flex: 1; display: flex; flex-direction: column">
+      <span style="font-size: 12px; color: #9AA4B2">Sunday, 1 November · 9:30 pm</span>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Your day</h1>
+    </div>
+    <button aria-label="Share summary" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: #15191F; color: #F2F4F7; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"></path></svg>
+    </button>
+  </header>
+
+  <section aria-label="Energy balance" style="background: #15191F; border: 1px solid #232A33; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 12px; color: #9AA4B2">Energy balance</span>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-size: 38px; font-weight: 700; line-height: 1">−460 <span style="font-size: 15px; color: #9AA4B2; font-weight: 500">kcal</span></span>
+      </div>
+      <span style="font-size: 13px; font-weight: 600; color: #8EE3B0">On target deficit</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: grid; grid-template-columns: 64px 1fr 56px; align-items: center; gap: 10px; font-size: 13px">
+        <span style="color: #C9D1DC">Eaten</span>
+        <div style="height: 12px; border-radius: 6px; background: #232A33; overflow: hidden"><div style="width: 82.6%; height: 12px; background: #FF8A5B"></div></div>
+        <span style="text-align: right; font-family: 'Space Grotesk', sans-serif; font-weight: 600">2,180</span>
+      </div>
+      <div style="display: grid; grid-template-columns: 64px 1fr 56px; align-items: center; gap: 10px; font-size: 13px">
+        <span style="color: #C9D1DC">Burned</span>
+        <div style="height: 12px; border-radius: 6px; background: #232A33; overflow: hidden; display: flex"><div style="width: 67.4%; height: 12px; background: #6CB6FF"></div><div style="width: 32.6%; height: 12px; background: {{accent}}"></div></div>
+        <span style="text-align: right; font-family: 'Space Grotesk', sans-serif; font-weight: 600">2,640</span>
+      </div>
+      <div style="display: flex; gap: 14px; font-size: 12px; color: #9AA4B2; padding-left: 74px">
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; background: #6CB6FF"></span>Resting 1,780</span>
+        <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{accent}}"></span>Active 860</span>
+      </div>
+    </div>
+    <span style="font-size: 11px; color: #9AA4B2">Burned and steps from Galaxy Watch via Health Connect</span>
+  </section>
+
+  <section aria-label="Day stats" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+    <div style="background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #9AA4B2">Steps</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">11,240</span><span style="font-size: 12px; color: #8EE3B0">Goal 10,000 reached</span></div>
+    <div style="background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #9AA4B2">Workout</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">58 min</span><span style="font-size: 12px; color: #C9D1DC">Push · 3,440 kg · 310 kcal</span></div>
+    <div style="background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #9AA4B2">Protein</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">158 g</span><span style="font-size: 12px; color: #C9D1DC">of 160 g target</span></div>
+    <div style="background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 12px; color: #9AA4B2">Water</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">2.75 L</span><span style="font-size: 12px; color: #C9D1DC">of 3.0 L</span></div>
+  </section>
+
+  <section aria-label="Meals" style="background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 6px 14px; display: flex; flex-direction: column">
+    <div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; font-size: 13px; border-bottom: 1px solid #1D232B"><span>Breakfast · eggs, sourdough, latte</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600">620</span></div>
+    <div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; font-size: 13px; border-bottom: 1px solid #1D232B"><span>Lunch · chicken rice bowl (photo)</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600">640</span></div>
+    <div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; font-size: 13px; border-bottom: 1px solid #1D232B"><span>Snack · apple, almonds</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600">160</span></div>
+    <div style="display: flex; justify-content: space-between; min-height: 36px; align-items: center; font-size: 13px"><span>Dinner · salmon, rice, greens (photo)</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600">760</span></div>
+  </section>
+
+  <section aria-label="Coach recap" style="background: #13201A; border: 1px solid #234032; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 11px; letter-spacing: 1px; font-weight: 700; color: #8EE3B0">COACH RECAP</span>
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #D7E8DE">Strong day. You hit protein and steps, and a 460 kcal deficit keeps you on pace for about 0.4 kg a week. Tomorrow is Pull day, so aim for 7.5 hours of sleep tonight.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F560","options":["#C8F560","#6CB6FF","#FF8A5B","#B69CFF"]},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#C8F560' };
+  }
+}
+</script>
+</body>
+</html>

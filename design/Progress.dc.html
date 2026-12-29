@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Progress</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 62px 20px 12px; overflow: hidden">
+    <header style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.5px">Progress</h1>
+      <div role="tablist" aria-label="Range" style="display: flex; background: #15191F; border: 1px solid #232A33; border-radius: 12px; padding: 3px; gap: 2px">
+        <sc-for list="{{ranges}}" as="r" hint-placeholder-count="4">
+          <button role="tab" aria-selected="{{r.sel}}" onClick="{{r.pick}}" style="{{r.style}}">{{r.label}}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <section aria-label="Body weight trend" style="background: #15191F; border: 1px solid #232A33; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #9AA4B2">Body weight · 7-day average</span>
+          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; line-height: 1">{{latest}} <span style="font-size: 14px; color: #9AA4B2; font-weight: 500">kg</span></span>
+        </div>
+        <span style="font-size: 13px; font-weight: 600; color: #8EE3B0">{{delta}}</span>
+      </div>
+      <svg width="330" height="120" viewBox="0 0 330 120" role="img" aria-label="{{chartLabel}}">
+        <line x1="0" y1="30" x2="330" y2="30" stroke="#232A33" stroke-width="1"></line>
+        <line x1="0" y1="70" x2="330" y2="70" stroke="#232A33" stroke-width="1"></line>
+        <line x1="0" y1="110" x2="330" y2="110" stroke="#232A33" stroke-width="1"></line>
+        <polyline points="{{points}}" fill="none" stroke="{{accent}}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></polyline>
+        <circle cx="{{lastX}}" cy="{{lastY}}" r="5" fill="{{accent}}" stroke="#15191F" stroke-width="2"></circle>
+      </svg>
+    </section>
+
+    <section aria-label="Key stats" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="4">
+        <div style="background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: #9AA4B2">{{t.label}}</span>
+          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">{{t.value}}</span>
+          <span style="font-size: 12px; color: #C9D1DC">{{t.sub}}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Weekly sets per muscle group" style="background: #15191F; border: 1px solid #232A33; border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between"><span style="font-size: 13px; font-weight: 600">Weekly sets by muscle</span><span style="font-size: 12px; color: #9AA4B2">target 10–20</span></div>
+      <sc-for list="{{muscles}}" as="m" hint-placeholder-count="5">
+        <div style="display: grid; grid-template-columns: 74px 1fr 28px; align-items: center; gap: 10px; font-size: 12px">
+          <span style="color: #C9D1DC">{{m.name}}</span>
+          <div style="height: 8px; border-radius: 4px; background: #232A33; overflow: hidden"><div style="{{m.bar}}"></div></div>
+          <span style="text-align: right; font-family: 'Space Grotesk', sans-serif; font-weight: 600">{{m.sets}}</span>
+        </div>
+      </sc-for>
+      <span style="font-size: 12px; color: #FFB25B">Hamstrings are under target. Coach added RDLs to Thursday.</span>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="height: 84px; box-sizing: border-box; padding: 8px 8px 28px; border-top: 1px solid #1D232B; background: #0E1114; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Today</a>
+    <a href="Coach.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Coach</a>
+    <a href="Train.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12"></path></svg>Train</a>
+    <a href="Fuel.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 3c-1.7 0-3 2.2-3 5s1.3 4 3 4v9"></path></svg>Fuel</a>
+    <a href="Progress.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{accent}}; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Progress</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F560","options":["#C8F560","#6CB6FF","#FF8A5B","#B69CFF"]},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { range: '3M' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#C8F560';
+    const series = {
+      '1W': [78.6, 78.5, 78.6, 78.4, 78.3, 78.3, 78.2],
+      '1M': [79.4, 79.2, 79.3, 79.0, 78.9, 78.8, 78.7, 78.6, 78.4, 78.2],
+      '3M': [81.2, 80.9, 80.8, 80.4, 80.3, 79.9, 79.8, 79.5, 79.3, 79.0, 78.8, 78.5, 78.2],
+      '1Y': [84.0, 83.1, 82.6, 82.9, 82.0, 81.4, 81.6, 80.8, 80.1, 79.6, 79.0, 78.2]
+    };
+    const data = series[this.state.range];
+    const min = Math.min(...data) - 0.3, max = Math.max(...data) + 0.3;
+    const pts = data.map((v, i) => [Math.round(i / (data.length - 1) * 320 + 5), Math.round(110 - (v - min) / (max - min) * 95)]);
+    const last = pts[pts.length - 1];
+    const d = (data[data.length - 1] - data[0]).toFixed(1);
+    const ranges = ['1W', '1M', '3M', '1Y'].map((label) => {
+      const sel = this.state.range === label;
+      return {
+        label, sel: String(sel),
+        pick: () => this.setState({ range: label }),
+        style: 'height: 32px; min-width: 40px; padding: 0 8px; border-radius: 9px; border: none; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; background: ' + (sel ? '#2A313B' : 'transparent') + '; color: ' + (sel ? '#F2F4F7' : '#9AA4B2')
+      };
+    });
+    const musc = (name, sets) => ({
+      name, sets: String(sets),
+      bar: 'height: 8px; border-radius: 4px; width: ' + Math.min(100, sets * 5) + '%; background: ' + (sets < 10 ? '#FFB25B' : accent)
+    });
+    return {
+      accent, ranges,
+      points: pts.map((p) => p.join(',')).join(' '),
+      lastX: last[0], lastY: last[1],
+      latest: data[data.length - 1].toFixed(1),
+      delta: (d > 0 ? '+' : '') + d + ' kg',
+      chartLabel: 'Body weight trend over ' + this.state.range + ', from ' + data[0] + ' to ' + data[data.length - 1] + ' kg',
+      tiles: [
+        { label: 'Bench e1RM', value: '88.7 kg', sub: '+6.2 kg in 8 weeks' },
+        { label: 'Weekly volume', value: '18.4 t', sub: '4 sessions this week' },
+        { label: 'Avg sleep', value: '6h 48m', sub: 'Goal 7h 30m' },
+        { label: 'Logging streak', value: '23 days', sub: 'Meals and workouts' }
+      ],
+      muscles: [musc('Chest', 16), musc('Back', 18), musc('Shoulders', 14), musc('Quads', 12), musc('Hamstrings', 6)]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Coach</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 58px 16px 12px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #1D232B">
+    <a href="Main.dc.html" aria-label="Back to Today" style="width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: #F2F4F7; background: #15191F">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+    </a>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Coach</span>
+      <span style="font-size: 12px; color: #9AA4B2; display: flex; align-items: center; gap: 6px"><span style="width: 7px; height: 7px; border-radius: 4px; background: #8EE3B0"></span>Knows today's sleep, steps &amp; logs</span>
+    </div>
+    <button aria-label="Chat history" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: #15191F; color: #F2F4F7; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+    </button>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 12px; justify-content: flex-end">
+    <div style="align-self: flex-end; max-width: 300px; background: #26303B; border-radius: 20px 20px 6px 20px; padding: 12px 14px; font-size: 14px; line-height: 1.45">3 scrambled eggs, 2 slices sourdough and an oat latte. Then push day: bench 4×8 at 70, OHP 3×10 at 40, dips 3×12</div>
+
+    <div style="align-self: flex-start; width: 330px; background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <span style="font-size: 11px; letter-spacing: 1px; font-weight: 700; color: #FF8A5B">MEAL · BREAKFAST 8:10</span>
+        <span style="font-size: 11px; color: #9AA4B2">Review before saving</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+        <div style="display: flex; justify-content: space-between"><span>Eggs, scrambled ×3</span><span style="color: #9AA4B2">230 kcal · 19 P</span></div>
+        <div style="display: flex; justify-content: space-between"><span>Sourdough ×2 slices</span><span style="color: #9AA4B2">240 kcal · 8 P</span></div>
+        <div style="display: flex; justify-content: space-between"><span>Oat latte, 12 oz</span><span style="color: #9AA4B2">150 kcal · 3 P</span></div>
+      </div>
+      <div style="display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid #232A33; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 14px"><span>620 kcal</span><span style="color: #6CB6FF">30 P</span><span style="color: #FFB25B">58 C</span><span style="color: #F28FB0">29 F</span></div>
+      <div style="display: flex; gap: 8px">
+        <button style="flex: 1; height: 40px; border-radius: 12px; border: 1px solid #2A313B; background: transparent; color: #F2F4F7; font-weight: 600; font-size: 13px">Edit</button>
+        <button style="flex: 1; height: 40px; border-radius: 12px; border: none; background: {{accent}}; color: #0B0D10; font-weight: 700; font-size: 13px">Save meal</button>
+      </div>
+    </div>
+
+    <div style="align-self: flex-start; width: 330px; background: #15191F; border: 1px solid #232A33; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 11px; letter-spacing: 1px; font-weight: 700; color: {{accent}}">WORKOUT · PUSH DAY</span>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+        <div style="display: flex; flex-direction: column"><span style="font-size: 11px; color: #9AA4B2">Sets</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">10</span></div>
+        <div style="display: flex; flex-direction: column"><span style="font-size: 11px; color: #9AA4B2">Volume</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">3,440 kg</span></div>
+        <div style="display: flex; flex-direction: column"><span style="font-size: 11px; color: #9AA4B2">Bench e1RM</span><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">88.7 kg</span></div>
+      </div>
+      <span style="font-size: 12px; color: #C9D1DC">New best on bench, up 2.5 kg from last week. Dips logged as bodyweight.</span>
+    </div>
+
+    <div style="align-self: flex-start; max-width: 330px; font-size: 14px; line-height: 1.5; color: #E4E8EE">Both saved. You have <strong>1,730 kcal</strong> and <strong>130 g protein</strong> left. After chest work, aim for 40 g protein at lunch, for example a chicken rice bowl.</div>
+
+    <sc-for list="{{extra}}" as="m" hint-placeholder-count="0">
+      <div style="{{m.style}}">{{m.text}}</div>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; gap: 8px; padding: 6px 14px 10px; overflow: hidden">
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="3">
+      <button onClick="{{c.send}}" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A313B; background: #15191F; color: #DDE3EA; font-size: 13px; white-space: nowrap">{{c.label}}</button>
+    </sc-for>
+  </div>
+
+  <form style="padding: 0 12px 34px; display: flex; align-items: center; gap: 8px">
+    <button type="button" aria-label="Log a meal from a photo" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #2A313B; background: #15191F; color: #DDE3EA; display: flex; align-items: center; justify-content: center; flex: none">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+    </button>
+    <label style="flex: 1; height: 48px; border-radius: 24px; background: #1D232B; border: 1px solid #2A313B; display: flex; align-items: center; padding: 0 6px 0 16px; gap: 6px">
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message Coach</span>
+      <input type="text" placeholder="Ate, trained, or ask anything…" style="flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #F2F4F7; font-size: 14px; font-family: Inter, sans-serif">
+      <button type="button" aria-label="Dictate" style="width: 38px; height: 38px; border-radius: 19px; border: none; background: {{accent}}; color: #0B0D10; display: flex; align-items: center; justify-content: center">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"></path><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+      </button>
+    </label>
+  </form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F560","options":["#C8F560","#6CB6FF","#FF8A5B","#B69CFF"]},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { extra: [] };
+  }
+  renderVals() {
+    const user = 'align-self: flex-end; max-width: 300px; background: #26303B; border-radius: 20px 20px 6px 20px; padding: 12px 14px; font-size: 14px; line-height: 1.45';
+    const bot = 'align-self: flex-start; max-width: 330px; font-size: 14px; line-height: 1.5; color: #E4E8EE';
+    const replies = {
+      'Dinner ideas?': 'With 1,730 kcal and 130 g protein left: salmon (180 g), 1 cup rice and greens covers about 45 g protein and 700 kcal. Want a grocery list?',
+      'Plan tomorrow': 'Tomorrow is Pull day. Your HRV is steady, so I kept rows at 4×8 and added 2.5 kg to deadlifts. 6 exercises, about 50 min.',
+      'Why am I tired?': 'Sleep averaged 6h 20m over 4 nights and you trained 5 days straight. I’d swap Thursday for a zone-2 walk.'
+    };
+    const chips = Object.keys(replies).map((label) => ({
+      label,
+      send: () => this.setState({ extra: [...this.state.extra.slice(-2), { text: label, style: user }, { text: replies[label], style: bot }] })
+    }));
+    return { accent: this.props.accent ?? '#C8F560', chips, extra: this.state.extra };
+  }
+}
+</script>
+</body>
+</html>

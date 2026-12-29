@@ -1,0 +1,66 @@
+// Account, the personalised analysis and plan, and links to edit answers or health data.
+import { router } from 'expo-router';
+import { Platform, View } from 'react-native';
+
+import { Icon } from '@/components/icon';
+import { PlanReview } from '@/components/plan-review';
+import { Button, Card, IconButton, Row, Screen, T } from '@/components/ui';
+import { activeProvider } from '@/health/sync';
+import { exitDemo, logOut, useAccount } from '@/lib/account';
+import { goBack } from '@/lib/nav';
+import { isDemo, useStore } from '@/store';
+import { colors } from '@/theme/tokens';
+
+export default function ProfileScreen() {
+  const profile = useStore((s) => s.profile);
+  const link = useStore((s) => s.healthLink);
+  const account = useAccount();
+  const demo = useStore(isDemo);
+
+  function leaveDemo() {
+    exitDemo();
+    router.replace('/welcome');
+  }
+
+  function signOut() {
+    if (Platform.OS === 'web' && !window.confirm('Sign out of Pulse on this device?')) return;
+    logOut().then(() => router.replace('/welcome'));
+  }
+
+  return (
+    <Screen>
+      <Row gap={12}>
+        <IconButton label="Back" onPress={goBack}>
+          <Icon name="back" size={20} />
+        </IconButton>
+        <View style={{ flex: 1 }}>
+          <T v="title" style={{ fontSize: 24 }} numberOfLines={1}>{profile?.name || account.user?.name || 'Your plan'}</T>
+          <T v="small" numberOfLines={1}>{account.user?.email ?? (demo ? 'Sample data, not a real person' : account.status === 'local' ? 'Local preview, not signed in' : '')}</T>
+        </View>
+      </Row>
+
+      <Row gap={10}>
+        <Button title="Edit answers" onPress={() => router.push('/onboarding?edit=1')} style={{ flex: 1 }} />
+        <Button title={link ? activeProvider().label : 'Health data'} kind="secondary" onPress={() => router.push('/connect')} style={{ flex: 1 }} />
+      </Row>
+
+      {profile ? <PlanReview profile={profile} /> : <T style={{ color: colors.textSoft }}>Finish setup to see your analysis and plan.</T>}
+
+      <Card style={{ gap: 10 }}>
+        <T v="strong">Account</T>
+        <T v="small" style={{ lineHeight: 18 }}>
+          {account.status === 'signed-in'
+            ? 'Your profile, logs and plan are saved to your account and sync across devices.'
+            : account.status === 'offline'
+              ? 'Offline: changes are saved on this device and upload when you reconnect.'
+              : demo
+                ? 'This is the demo. Changes stay on this device and are removed when you leave.'
+                : 'Not signed in.'}
+        </T>
+        {account.user && <Button title="Sign out" kind="ghost" onPress={signOut} />}
+        {demo && <Button title="Leave the demo" kind="secondary" onPress={leaveDemo} />}
+      </Card>
+      <T v="small" style={{ textAlign: 'center' }}>Estimates for healthy adults, not medical advice.</T>
+    </Screen>
+  );
+}

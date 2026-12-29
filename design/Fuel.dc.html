@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Nutrition</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 62px 20px 12px; overflow: hidden">
+    <header style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.5px">Fuel</h1>
+      <button aria-label="Scan a barcode" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #2A313B; background: #15191F; color: #F2F4F7; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"></path></svg>
+      </button>
+    </header>
+
+    <div role="tablist" aria-label="Day" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+        <button role="tab" aria-selected="{{d.sel}}" onClick="{{d.pick}}" style="{{d.style}}">
+          <span style="font-size: 11px; opacity: 0.8">{{d.w}}</span>
+          <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 16px">{{d.n}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <section aria-label="Calories" style="background: #15191F; border: 1px solid #232A33; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 12px; color: #9AA4B2">Remaining</span>
+          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 40px; font-weight: 700; line-height: 1">930 <span style="font-size: 16px; color: #9AA4B2; font-weight: 500">kcal</span></span>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: #9AA4B2">
+          <span>Goal 2,350 · Eaten 1,420</span>
+          <span>Burned 412 (watch, not added)</span>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{macros}}" as="m" hint-placeholder-count="3">
+          <div style="display: flex; flex-direction: column; gap: 5px">
+            <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">{{m.label}}</span><span style="color: #9AA4B2">{{m.value}}</span></div>
+            <div style="height: 8px; border-radius: 4px; background: #232A33; overflow: hidden"><div style="{{m.bar}}"></div></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-label="Meals" style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{meals}}" as="m" hint-placeholder-count="4">
+        <div style="background: #15191F; border: 1px solid #232A33; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <span style="font-weight: 600; font-size: 14px">{{m.name}}</span>
+            <span style="font-size: 12px; color: #9AA4B2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.items}}</span>
+          </div>
+          <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px">{{m.kcal}}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Water" style="background: #15191F; border: 1px solid #232A33; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 600">Water · {{water}} / 3.0 L</span>
+        <div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px">
+          <sc-for list="{{cups}}" as="c" hint-placeholder-count="12"><div style="{{c}}"></div></sc-for>
+        </div>
+      </div>
+      <button onClick="{{addWater}}" aria-label="Add 250 ml water" style="width: 44px; height: 44px; border-radius: 14px; border: none; background: #1E3550; color: #A9D2FF; font-size: 22px; font-weight: 600">+</button>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="height: 84px; box-sizing: border-box; padding: 8px 8px 28px; border-top: 1px solid #1D232B; background: #0E1114; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Today</a>
+    <a href="Coach.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Coach</a>
+    <a href="Train.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12"></path></svg>Train</a>
+    <a href="Fuel.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: {{accent}}; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8M7 7h4M17 3c-1.7 0-3 2.2-3 5s1.3 4 3 4v9"></path></svg>Fuel</a>
+    <a href="Progress.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #8A94A3; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Progress</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F560","options":["#C8F560","#6CB6FF","#FF8A5B","#B69CFF"]},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { day: 6, cups: 6 };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#C8F560';
+    const days = [['M', 26], ['T', 27], ['W', 28], ['T', 29], ['F', 30], ['S', 31], ['S', 1]].map(([w, n], i) => {
+      const sel = this.state.day === i;
+      return {
+        w, n: String(n), sel: String(sel),
+        pick: () => this.setState({ day: i }),
+        style: 'height: 56px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-family: Inter, sans-serif; border: ' + (sel ? 'none' : '1px solid #232A33') + '; background: ' + (sel ? accent : '#15191F') + '; color: ' + (sel ? '#0B0D10' : '#DDE3EA')
+      };
+    });
+    const mac = (label, got, goal, color) => ({
+      label, value: got + ' / ' + goal + ' g',
+      bar: 'height: 8px; border-radius: 4px; width: ' + Math.min(100, Math.round(got / goal * 100)) + '%; background: ' + color
+    });
+    const cups = Array.from({ length: 12 }, (_, i) => 'height: 14px; border-radius: 3px; background: ' + (i < this.state.cups ? '#6CB6FF' : '#232A33'));
+    return {
+      accent, days, cups,
+      water: (this.state.cups * 0.25).toFixed(2).replace(/0$/, ''),
+      addWater: () => this.setState({ cups: Math.min(12, this.state.cups + 1) }),
+      macros: [mac('Protein', 96, 160, '#6CB6FF'), mac('Carbs', 168, 260, '#FFB25B'), mac('Fat', 52, 75, '#F28FB0')],
+      meals: [
+        { name: 'Breakfast', items: 'Eggs ×3, sourdough ×2, oat latte', kcal: '620' },
+        { name: 'Lunch', items: 'Chicken rice bowl, side salad', kcal: '640' },
+        { name: 'Snack', items: 'Apple, almonds 20 g', kcal: '160' },
+        { name: 'Dinner', items: 'Not logged yet. Tell Coach or snap a photo', kcal: '—' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

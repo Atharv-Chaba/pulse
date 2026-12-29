@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Snap a meal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div style="position: relative; height: 380px; background: #1A1714; flex: none; overflow: hidden">
+    <svg width="402" height="380" viewBox="0 0 402 380" role="img" aria-label="Meal photo: bowl with grilled chicken, white rice and broccoli">
+      <rect width="402" height="380" fill="#2A2420"></rect>
+      <ellipse cx="201" cy="215" rx="160" ry="128" fill="#E9E4DA"></ellipse>
+      <ellipse cx="201" cy="215" rx="132" ry="104" fill="#F4F0E8"></ellipse>
+      <ellipse cx="160" cy="232" rx="70" ry="52" fill="#FBFAF6"></ellipse>
+      <ellipse cx="248" cy="190" rx="64" ry="36" fill="#C98B4E" transform="rotate(-14 248 190)"></ellipse>
+      <path d="M200 182 L296 168 M206 196 L300 184 M214 210 L298 200" stroke="#8E5A2C" stroke-width="5" stroke-linecap="round"></path>
+      <circle cx="258" cy="262" r="20" fill="#4E8B3A"></circle><circle cx="282" cy="248" r="16" fill="#5C9C45"></circle><circle cx="240" cy="278" r="14" fill="#447E33"></circle>
+    </svg>
+    <span style="position: absolute; left: 168px; top: 132px; padding: 5px 10px; border-radius: 999px; background: rgba(11,13,16,0.82); border: 1px solid {{accent}}; font-size: 12px; font-weight: 600">Grilled chicken</span>
+    <span style="position: absolute; left: 70px; top: 270px; padding: 5px 10px; border-radius: 999px; background: rgba(11,13,16,0.82); border: 1px solid {{accent}}; font-size: 12px; font-weight: 600">White rice</span>
+    <span style="position: absolute; left: 270px; top: 292px; padding: 5px 10px; border-radius: 999px; background: rgba(11,13,16,0.82); border: 1px solid {{accent}}; font-size: 12px; font-weight: 600">Broccoli</span>
+    <div style="position: absolute; top: 58px; left: 16px; right: 16px; display: flex; justify-content: space-between">
+      <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 22px; background: rgba(11,13,16,0.7); color: #F2F4F7; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </a>
+      <button style="height: 44px; padding: 0 16px; border-radius: 22px; border: none; background: rgba(11,13,16,0.7); color: #F2F4F7; font-size: 13px; font-weight: 600">Retake</button>
+    </div>
+  </div>
+
+  <section aria-label="Detected meal" style="flex: 1; margin-top: -24px; background: #11151A; border-radius: 28px 28px 0 0; padding: 12px 18px 34px; display: flex; flex-direction: column; gap: 12px; position: relative">
+    <div aria-hidden="true" style="width: 40px; height: 5px; border-radius: 3px; background: #3A434F; align-self: center"></div>
+    <div style="display: flex; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 11px; letter-spacing: 1px; font-weight: 700; color: #FF8A5B">LUNCH · 13:05</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Chicken rice bowl</h1>
+      </div>
+      <div style="display: flex; flex-direction: column; align-items: flex-end">
+        <span style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; line-height: 1">{{total}}</span>
+        <span style="font-size: 12px; color: #9AA4B2">kcal, estimated</span>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <sc-for list="{{items}}" as="it" hint-placeholder-count="3">
+        <div style="display: flex; align-items: center; gap: 10px; background: #15191F; border: 1px solid #232A33; border-radius: 14px; padding: 8px 8px 8px 12px">
+          <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+            <span style="font-size: 14px; font-weight: 600">{{it.name}}</span>
+            <span style="font-size: 12px; color: #9AA4B2">{{it.kcal}} kcal · {{it.p}} g protein</span>
+          </div>
+          <button onClick="{{it.dec}}" aria-label="{{it.decLabel}}" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid #2A313B; background: transparent; color: #F2F4F7; font-size: 18px">−</button>
+          <span style="width: 54px; text-align: center; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 14px">{{it.g}} g</span>
+          <button onClick="{{it.inc}}" aria-label="{{it.incLabel}}" style="width: 36px; height: 36px; border-radius: 10px; border: 1px solid #2A313B; background: transparent; color: #F2F4F7; font-size: 18px">+</button>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 13px; color: #FFB25B">Oil and sauces are hard to see in photos. Anything added?</span>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button onClick="{{toggleOil}}" aria-pressed="{{oilPressed}}" style="{{oilStyle}}">+ 1 tbsp oil</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A313B; background: #15191F; color: #DDE3EA; font-size: 13px">+ Sauce</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A313B; background: #15191F; color: #DDE3EA; font-size: 13px">Describe instead</button>
+      </div>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; padding: 10px 2px 0; border-top: 1px solid #232A33; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 14px"><span style="color: #6CB6FF">{{p}} g P</span><span style="color: #FFB25B">{{c}} g C</span><span style="color: #F28FB0">{{f}} g F</span></div>
+
+    <div style="flex: 1"></div>
+    <a href="Fuel.dc.html" style="height: 52px; border-radius: 16px; background: {{accent}}; color: #0B0D10; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; text-decoration: none">Save to Lunch</a>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F560","options":["#C8F560","#6CB6FF","#FF8A5B","#B69CFF"]},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { g: [150, 200, 80], oil: false };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#C8F560';
+    const foods = [
+      { name: 'Grilled chicken breast', kcal: 1.65, p: 0.31, c: 0, f: 0.036, step: 25 },
+      { name: 'White rice, cooked', kcal: 1.30, p: 0.027, c: 0.28, f: 0.003, step: 25 },
+      { name: 'Broccoli, steamed', kcal: 0.35, p: 0.024, c: 0.072, f: 0.004, step: 20 }
+    ];
+    const set = (i, d) => {
+      const g = this.state.g.slice();
+      g[i] = Math.max(0, g[i] + d);
+      this.setState({ g });
+    };
+    let K = 0, P = 0, C = 0, F = 0;
+    const items = foods.map((x, i) => {
+      const g = this.state.g[i];
+      K += x.kcal * g; P += x.p * g; C += x.c * g; F += x.f * g;
+      return {
+        name: x.name, g: String(g),
+        kcal: String(Math.round(x.kcal * g)), p: String(Math.round(x.p * g)),
+        dec: () => set(i, -x.step), inc: () => set(i, x.step),
+        decLabel: 'Less ' + x.name, incLabel: 'More ' + x.name
+      };
+    });
+    if (this.state.oil) { K += 120; F += 14; }
+    return {
+      accent, items,
+      total: String(Math.round(K)),
+      p: String(Math.round(P)), c: String(Math.round(C)), f: String(Math.round(F)),
+      toggleOil: () => this.setState({ oil: !this.state.oil }),
+      oilPressed: String(this.state.oil),
+      oilStyle: 'height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; font-weight: 600; border: 1px solid ' + (this.state.oil ? accent : '#2A313B') + '; background: ' + (this.state.oil ? '#1F2E17' : '#15191F') + '; color: ' + (this.state.oil ? accent : '#DDE3EA')
+    };
+  }
+}
+</script>
+</body>
+</html>

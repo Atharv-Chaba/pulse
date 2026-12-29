@@ -1,0 +1,216 @@
+import { Link, router } from 'expo-router';
+import { Platform, Pressable, View } from 'react-native';
+
+import { Icon } from '@/components/icon';
+import { Button, Card, IconButton, Ring, Row, Screen, Skeleton, Stat, T } from '@/components/ui';
+import { healthProvider, useSyncing } from '@/health/sync';
+import { ago, clock, dayKey, fmtMinutes, fmtNum, greeting, longDate } from '@/lib/dates';
+import { totals } from '@/lib/foods';
+import { dailyNudge, readiness } from '@/lib/insights';
+import type { MetricKey } from '@/lib/metrics';
+import { actions, dayTotals, doneSets, isDemo, previousSetsFor, upNext, useStore } from '@/store';
+import { colors, fonts, radius } from '@/theme/tokens';
+
+const HEALTH_NAME = Platform.OS === 'ios' ? 'Apple Health' : Platform.OS === 'android' ? 'Health Connect' : 'Google Health (Fitbit)';
+
+export default function TodayScreen() {
+  const today = dayKey();
+  const s = useStore((x) => x);
+  const demo = isDemo(s);
+  const syncing = useSyncing();
+  const eaten = dayTotals(s, today);
+  const ready = readiness(s, today);
+  const health = s.health[today];
+  const plan = upNext(s);
+  const active = s.activeWorkout;
+  const { name: firstLift, kg: planKg } = plan.exercises[0] ?? { name: '' };
+  const firstKg = planKg || previousSetsFor(s, firstLift).at(-1)?.kg;
+  const isSample = health?.source === 'sample';
+  const loadingHealth = syncing && (!health || isSample);
+
+  const rings = [
+    { label: 'Calories', value: fmtNum(eaten.kcal), goal: `of ${fmtNum(s.goals.kcal)}`, p: eaten.kcal / s.goals.kcal, color: colors.calories },
+    { label: 'Protein', value: `${eaten.protein} g`, goal: `of ${s.goals.protein} g`, p: eaten.protein / s.goals.protein, color: colors.protein },
+    { label: 'Steps', value: fmtNum(health?.steps ?? 0), goal: `of ${fmtNum(s.goals.steps)}`, p: (health?.steps ?? 0) / s.goals.steps, color: colors.accent },
+  ];
+
+  const vitals: { metric: MetricKey; label: string; value: string }[] = [
+    { metric: 'sleep', label: 'Sleep', value: health?.sleepMin ? fmtMinutes(health.sleepMin) : '—' },
+    { metric: 'hrv', label: 'HRV', value: health?.hrv ? `${health.hrv} ms` : '—' },
+    { metric: 'heart', label: 'Resting HR', value: health?.restingHr ? `${health.restingHr} bpm` : '—' },
+  ];
+
+  // Newest first: meals by when they were eaten, then today's finished workouts.
+  const recent = [
+    ...s.meals.filter((m) => m.date === today).map((m) => ({ id: m.id, title: m.title, sub: `${m.slot}, ${m.time}`, value: `${fmtNum(totals(m.items).kcal)} kcal`, at: m.time })),
+    ...s.workouts
+      .filter((w) => w.date === today && w.finishedAt)
+      .map((w) => ({ id: w.id, title: w.name, sub: `Workout, ${clock(new Date(w.finishedAt!))}`, value: `${doneSets(w)} sets`, at: clock(new Date(w.finishedAt!)) })),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 4);
+
+  const source = isSample
+    ? 'Sample data'
+    : s.healthLink?.lastSync
+      ? `${healthProvider.label} · synced ${ago(s.healthLink.lastSync)}`
+      : healthProvider.label;
+
+  const planMeta = active
+    ? `${doneSets(active)} of ${active.exercises.reduce((n, e) => n + e.sets.length, 0)} sets done`
+    : `${plan.exercises.length} exercises · about ${plan.exercises.length * 9} min · first up ${firstLift}${firstKg ? `, ${firstKg} kg` : ''}`;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ gap: 2, flex: 1 }}>
+            <T v="small" style={{ fontSize: 13, fontFamily: fonts.medium }}>{longDate(today)}</T>
+            <T v="title" numberOfLines={1}>
+              Good {greeting().toLowerCase()}
+              {s.profileName ? `, ${s.profileName}` : ''}
+            </T>
+          </View>
+          <Row gap={8}>
+            <IconButton label="Day summary" onPress={() => router.push('/summary')}>
+              <Icon name="moon" size={20} />
+            </IconButton>
+            <IconButton label="Profile and plan" onPress={() => router.push('/profile')} style={{ borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface2 }}>
+              {s.profileName ? <T v="number">{s.profileName[0].toUpperCase()}</T> : <Icon name="user" size={20} />}
+            </IconButton>
+          </Row>
+        </Row>
+
+        {!s.profile && (
+          <Card tone="coach">
+            <T v="strong" style={{ fontSize: 16 }}>Get your calorie target and training plan</T>
+            <T style={{ color: colors.coachText, fontSize: 13, lineHeight: 19 }}>Add your weight, height and goal. Takes a minute.</T>
+            <Button title="Build my plan" onPress={() => router.push('/profile')} />
+          </Card>
+        )}
+
+        {(demo || !s.healthLink) && (
+          <Pressable accessibilityRole="button" onPress={() => router.push(demo ? '/profile' : '/connect')}>
+            <Card style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
+              <Icon name={demo ? 'user' : 'heart'} size={20} color={colors.accent} />
+              <T style={{ flex: 1, fontSize: 13, color: colors.textSoft }}>
+                {demo ? 'You’re looking at sample data. Leave the demo from your profile.' : `Connect ${HEALTH_NAME} for your real steps, sleep and calories burned`}
+              </T>
+              <Icon name="chevron" size={18} color={colors.muted} />
+            </Card>
+          </Pressable>
+        )}
+
+        {loadingHealth ? (
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <Skeleton width={84} height={84} round />
+            <View style={{ flex: 1, gap: 10 }}>
+              <Skeleton width="70%" height={16} />
+              <Skeleton width="100%" height={30} />
+              <T v="small">Syncing {healthProvider.label}…</T>
+            </View>
+          </Card>
+        ) : (
+          ready && (
+            <Card style={{ gap: 14 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Readiness ${ready.score}, ${ready.label}. See all health data`} onPress={() => router.push('/health')}>
+                <Row gap={16}>
+                  <Ring size={92} stroke={9} progress={ready.score / 100} color={colors.accent}>
+                    <T v="display" style={{ fontSize: 30 }}>{ready.score}</T>
+                  </Ring>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <T v="h2">{ready.label}</T>
+                    <T v="small">{source}</T>
+                    <T style={{ fontSize: 13, fontFamily: fonts.semibold, color: colors.accent }}>See all health data</T>
+                  </View>
+                </Row>
+              </Pressable>
+              <Row gap={8}>
+                {vitals.map((v) => (
+                  <Pressable
+                    key={v.metric}
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/health/[metric]', params: { metric: v.metric } })}
+                    style={{ flex: 1, padding: 10, borderRadius: radius.inner, backgroundColor: colors.surface }}>
+                    <Stat label={v.label} value={v.value} />
+                  </Pressable>
+                ))}
+              </Row>
+            </Card>
+          )
+        )}
+
+        <Card style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          {rings.map((r) => (
+            <Pressable
+              key={r.label}
+              accessibilityRole="button"
+              accessibilityLabel={`${r.label}, ${r.value} ${r.goal}`}
+              onPress={() => (r.label === 'Steps' ? router.push({ pathname: '/health/[metric]', params: { metric: 'steps' } }) : router.navigate('/fuel'))}
+              style={{ alignItems: 'center', gap: 8, flex: 1 }}>
+              <Ring progress={r.p} color={r.color}>
+                {loadingHealth && r.label === 'Steps' ? <Skeleton width={40} height={14} /> : <T v="number" style={{ fontSize: 15 }}>{r.value}</T>}
+              </Ring>
+              <View style={{ alignItems: 'center' }}>
+                <T v="strong" style={{ fontSize: 13 }}>{r.label}</T>
+                <T v="small">{r.goal}</T>
+              </View>
+            </Pressable>
+          ))}
+        </Card>
+
+        <Card>
+          <View style={{ gap: 4 }}>
+            <T v="h2">{active ? `${active.name.split(' ·')[0]} day, in progress` : `${plan.name} · ${plan.focus}`}</T>
+            <T v="small" style={{ fontSize: 13 }}>{planMeta}</T>
+          </View>
+          <Button
+            title={active ? 'Resume workout' : 'Start workout'}
+            kind={s.profile ? 'primary' : 'secondary'}
+            onPress={() => {
+              actions.startWorkout();
+              router.navigate('/train');
+            }}
+          />
+        </Card>
+
+        <Card tone="coach" style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+          <View style={{ width: 32, height: 32, borderRadius: radius.inner, backgroundColor: 'rgba(142, 227, 176, 0.14)', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="sparkle" size={18} color={colors.good} />
+          </View>
+          <T style={{ flex: 1, color: colors.coachText, lineHeight: 20 }}>{dailyNudge(s, today)}</T>
+        </Card>
+
+        {recent.length > 0 && (
+          <Card style={{ gap: 0, paddingVertical: 4 }}>
+            {recent.map((x, i) => (
+              <Row key={x.id} gap={12} style={{ minHeight: 56, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T v="strong" numberOfLines={1}>{x.title}</T>
+                  <T v="small">{x.sub}</T>
+                </View>
+                <T v="number" style={{ fontSize: 14 }}>{x.value}</T>
+              </Row>
+            ))}
+          </Card>
+        )}
+
+        <Row gap={10}>
+          <Link href="/coach" asChild>
+            <Pressable
+              accessibilityRole="button"
+              style={{ flex: 1, height: 52, borderRadius: 26, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.lineStrong, flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 7 }}>
+              <T style={{ flex: 1, color: colors.muted }}>Tell Coach what you ate…</T>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="coach" size={18} color={colors.onAccent} />
+              </View>
+            </Pressable>
+          </Link>
+          <IconButton label="Snap a meal" size={52} onPress={() => router.push('/snap')} style={{ borderWidth: 1, borderColor: colors.lineStrong }}>
+            <Icon name="camera" size={22} />
+          </IconButton>
+        </Row>
+      </Screen>
+    </View>
+  );
+}

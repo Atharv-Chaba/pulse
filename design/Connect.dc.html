@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Connect health data</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; padding: 62px 20px 34px; gap: 16px">
+  <header style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 12px; color: #9AA4B2; font-weight: 600; letter-spacing: 1px">SETUP · STEP 3 OF 4</span>
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.15">Connect your health data</h1>
+    <p style="margin: 0; font-size: 14px; color: #B4BDC9; line-height: 1.45">Pulse reads sleep, steps, heart rate and weight so Coach can adjust your training. You choose each data type.</p>
+  </header>
+
+  <section aria-label="Sources" style="display: flex; flex-direction: column; gap: 8px">
+    <div style="background: #15191F; border: 1px solid #2E4A22; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+      <div style="width: 40px; height: 40px; border-radius: 12px; background: #1F2E17; display: flex; align-items: center; justify-content: center; color: #C8F560; flex: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.6a5 5 0 0 0-8.8-3.2 5 5 0 0 0-8.8 3.2c0 5.4 8.8 10.4 8.8 10.4s8.8-5 8.8-10.4z"></path></svg>
+      </div>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-weight: 600; font-size: 14px">Apple Health</span>
+        <span style="font-size: 12px; color: #9AA4B2">iPhone, Apple Watch · on device</span>
+      </div>
+      <span style="font-size: 12px; font-weight: 600; color: #C8F560">Connected</span>
+    </div>
+    <div style="background: #15191F; border: 1px solid #232A33; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+      <div style="width: 40px; height: 40px; border-radius: 12px; background: #1D2A3A; display: flex; align-items: center; justify-content: center; color: #6CB6FF; flex: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"></path></svg>
+      </div>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-weight: 600; font-size: 14px">Health Connect</span>
+        <span style="font-size: 12px; color: #9AA4B2">Android · includes Samsung Health</span>
+      </div>
+      <span style="font-size: 12px; color: #9AA4B2">Android only</span>
+    </div>
+    <div style="background: #15191F; border: 1px solid #232A33; border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+      <div style="width: 40px; height: 40px; border-radius: 12px; background: #2A2333; display: flex; align-items: center; justify-content: center; color: #B69CFF; flex: none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>
+      </div>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-weight: 600; font-size: 14px">Google Health account</span>
+        <span style="font-size: 12px; color: #9AA4B2">Fitbit / Pixel Watch · cloud sync</span>
+      </div>
+      <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #3A434F; background: transparent; color: #F2F4F7; font-size: 13px; font-weight: 600">Sign in</button>
+    </div>
+  </section>
+
+  <fieldset style="border: 1px solid #232A33; border-radius: 16px; background: #15191F; padding: 4px 14px; margin: 0; display: flex; flex-direction: column">
+    <legend style="font-size: 12px; color: #9AA4B2; font-weight: 600; letter-spacing: 1px; padding: 0 6px">READ PERMISSIONS</legend>
+    <sc-for list="{{perms}}" as="p" hint-placeholder-count="6">
+      <label style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 14px; border-bottom: 1px solid #1D232B">
+        <span>{{p.name}} <span style="color: #9AA4B2; font-size: 12px">{{p.why}}</span></span>
+        <input type="checkbox" defaultChecked="{{p.on}}" style="width: 22px; height: 22px; accent-color: #C8F560">
+      </label>
+    </sc-for>
+  </fieldset>
+
+  <p style="margin: 0; font-size: 12px; color: #9AA4B2; line-height: 1.5">Raw data stays on your phone. Coach receives daily summaries only, never exact locations. Disconnect anytime in Settings.</p>
+
+  <div style="flex: 1"></div>
+  <button style="height: 52px; border-radius: 16px; border: none; background: #C8F560; color: #0B0D10; font-weight: 700; font-size: 15px">Continue</button>
+  <button style="height: 44px; border: none; background: transparent; color: #B4BDC9; font-size: 14px; font-weight: 600">Skip, I'll log manually</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      perms: [
+        { name: 'Sleep', why: 'readiness', on: true },
+        { name: 'Heart rate & HRV', why: 'recovery', on: true },
+        { name: 'Steps & active energy', why: 'calorie target', on: true },
+        { name: 'Workouts', why: 'avoid double logging', on: true },
+        { name: 'Body weight', why: 'trend', on: true },
+        { name: 'Nutrition', why: 'write meals back', on: false }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse · Live workout</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#C8F560}a:hover{color:#E2FF9E}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; box-sizing: border-box; background: #0B0D10; color: #F2F4F7; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 58px 16px 14px; display: flex; align-items: center; gap: 12px">
+    <a href="Main.dc.html" aria-label="Minimise workout" style="width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: #F2F4F7; background: #15191F">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+    </a>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Push Day</span>
+      <span style="font-size: 12px; color: #9AA4B2">32:14 elapsed · HR 128 bpm from watch</span>
+    </div>
+    <a href="Coach.dc.html" style="height: 44px; padding: 0 18px; border-radius: 22px; background: {{accent}}; color: #0B0D10; font-weight: 700; font-size: 14px; display: flex; align-items: center; text-decoration: none">Finish</a>
+  </header>
+
+  <div style="margin: 0 16px; height: 6px; border-radius: 3px; background: #1D232B; overflow: hidden"><div style="width: 38%; height: 6px; background: {{accent}}"></div></div>
+
+  <main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+    <section aria-label="Current exercise" style="background: #15191F; border: 1px solid #232A33; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 11px; letter-spacing: 1px; color: #9AA4B2; font-weight: 600">EXERCISE 2 OF 6</span>
+          <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Barbell Bench Press</h2>
+          <span style="font-size: 13px; color: #C9D1DC">Chest · Triceps · Front delts</span>
+        </div>
+        <button aria-label="Exercise options" style="width: 44px; height: 44px; border-radius: 14px; border: 1px solid #2A313B; background: transparent; color: #DDE3EA; display: flex; align-items: center; justify-content: center; flex: none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg>
+        </button>
+      </div>
+
+      <div role="table" aria-label="Sets" style="display: flex; flex-direction: column; gap: 6px">
+        <div role="row" style="display: grid; grid-template-columns: 36px 1fr 64px 56px 48px; gap: 8px; font-size: 11px; color: #9AA4B2; font-weight: 600; letter-spacing: 0.5px; padding: 0 4px">
+          <span role="columnheader">SET</span><span role="columnheader">PREVIOUS</span><span role="columnheader">KG</span><span role="columnheader">REPS</span><span role="columnheader" style="text-align: center">DONE</span>
+        </div>
+        <sc-for list="{{sets}}" as="s" hint-placeholder-count="4">
+          <div role="row" style="{{s.rowStyle}}">
+            <span role="cell" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600">{{s.n}}</span>
+            <span role="cell" style="color: #9AA4B2; font-size: 13px">{{s.prev}}</span>
+            <span role="cell" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 16px">{{s.kg}}</span>
+            <span role="cell" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 16px">{{s.reps}}</span>
+            <span role="cell" style="display: flex; justify-content: center">
+              <button onClick="{{s.toggle}}" aria-label="{{s.label}}" style="{{s.btnStyle}}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+              </button>
+            </span>
+          </div>
+        </sc-for>
+      </div>
+      <button style="height: 40px; border-radius: 12px; border: 1px dashed #2A313B; background: transparent; color: #C9D1DC; font-size: 13px; font-weight: 600">+ Add set</button>
+    </section>
+
+    <section aria-label="Rest timer" style="background: #15191F; border: 1px solid #232A33; border-radius: 22px; padding: 14px 16px; display: flex; align-items: center; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 2px; flex: 1">
+        <span style="font-size: 11px; letter-spacing: 1px; color: #9AA4B2; font-weight: 600">REST</span>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; line-height: 1">1:28</span>
+      </div>
+      <button style="width: 56px; height: 44px; border-radius: 12px; border: 1px solid #2A313B; background: transparent; color: #DDE3EA; font-weight: 600">−15s</button>
+      <button style="width: 56px; height: 44px; border-radius: 12px; border: 1px solid #2A313B; background: transparent; color: #DDE3EA; font-weight: 600">+15s</button>
+      <button style="width: 56px; height: 44px; border-radius: 12px; border: none; background: #26303B; color: #F2F4F7; font-weight: 600">Skip</button>
+    </section>
+
+    <section aria-label="Up next" style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 11px; letter-spacing: 1px; color: #9AA4B2; font-weight: 600; padding: 0 4px">UP NEXT</span>
+      <div style="background: #15191F; border: 1px solid #232A33; border-radius: 16px; padding: 12px 14px; display: flex; justify-content: space-between"><span style="font-weight: 600; font-size: 14px">Incline DB Press</span><span style="color: #9AA4B2; font-size: 13px">3 × 10 · 26 kg</span></div>
+      <div style="background: #15191F; border: 1px solid #232A33; border-radius: 16px; padding: 12px 14px; display: flex; justify-content: space-between"><span style="font-weight: 600; font-size: 14px">Seated OHP</span><span style="color: #9AA4B2; font-size: 13px">3 × 10 · 40 kg</span></div>
+    </section>
+  </main>
+
+  <div style="padding: 0 16px 34px">
+    <a href="Coach.dc.html" style="height: 52px; border-radius: 26px; background: #1D232B; border: 1px solid #2A313B; display: flex; align-items: center; gap: 10px; padding: 0 18px; text-decoration: none; color: #9AA4B2; font-size: 14px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"></path><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+      <span>Say "8 reps at 72.5, felt easy"</span>
+    </a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F560","options":["#C8F560","#6CB6FF","#FF8A5B","#B69CFF"]},"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { done: [true, true, false, false] };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#C8F560';
+    const rows = [
+      { prev: '70 × 8', kg: '72.5', reps: '8' },
+      { prev: '70 × 8', kg: '72.5', reps: '8' },
+      { prev: '70 × 8', kg: '72.5', reps: '7' },
+      { prev: '70 × 7', kg: '72.5', reps: '6' }
+    ];
+    const sets = rows.map((r, i) => {
+      const d = this.state.done[i];
+      return {
+        ...r,
+        n: String(i + 1),
+        label: (d ? 'Undo set ' : 'Complete set ') + (i + 1),
+        rowStyle: 'display: grid; grid-template-columns: 36px 1fr 64px 56px 48px; gap: 8px; align-items: center; padding: 6px 4px; border-radius: 12px; background: ' + (d ? '#1B2416' : '#1D232B'),
+        btnStyle: 'width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: ' + (d ? 'none' : '1px solid #3A434F') + '; background: ' + (d ? accent : 'transparent') + '; color: ' + (d ? '#0B0D10' : '#5C6673'),
+        toggle: () => {
+          const next = this.state.done.slice();
+          next[i] = !next[i];
+          this.setState({ done: next });
+        }
+      };
+    });
+    return { accent, sets };
+  }
+}
+</script>
+</body>
+</html>
