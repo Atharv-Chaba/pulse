@@ -4,7 +4,7 @@
 
 It's an installable web app with accounts and sync, built with React Native, Expo and TypeScript.
 
-[Open the app](https://pulse-ashy-five.vercel.app) · [Try the demo locally](#run-it)
+**[Try the live demo](https://pulse-healthapp.vercel.app/?demo=1)** · [Run it yourself](#run-it)
 
 | Today | Your health | Sleep |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ npx expo lint         # lint
 
 - Coach uses an on-device parser and a small food table. It logs meals and workouts but doesn't hold a conversation yet.
 - Meal photo recognition returns a sample estimate, not a real one.
-- The Google sign-in on the live site is in Google's testing mode, so only approved accounts can use it. Email sign-up is open.
+- The live site runs the demo only for now. Accounts, sync and health connections are built, but need a database and Google keys that aren't set up there yet.
 - Pulse is not a medical device. Its scores and targets are general guidance.
 
 ## Layout

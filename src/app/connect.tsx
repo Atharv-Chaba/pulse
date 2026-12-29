@@ -24,7 +24,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   setup: 'Google Health isn’t set up on the server yet.',
 };
 
-const ORIGIN = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://pulse-ashy-five.vercel.app';
+const ORIGIN = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://pulse-healthapp.vercel.app';
 const INGEST_URL = `${ORIGIN}/api/health/ingest`;
 
 const SHORTCUT_STEPS = [
