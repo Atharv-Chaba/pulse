@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 
 import { Field, TextField } from '@/components/form';
-import { Icon } from '@/components/icon';
+import { Logo } from '@/components/logo';
 import { Button, Card, Row, Screen, T } from '@/components/ui';
 import { ApiError, continueWithGoogle, logIn, signUp, startDemo, useAccount } from '@/lib/account';
 import { useReturnTo } from '@/lib/return-to';
@@ -13,6 +13,7 @@ import { colors, fonts } from '@/theme/tokens';
 const ERRORS: Record<string, string> = {
   denied: 'Google sign-in was cancelled.',
   state: 'Sign-in expired. Try again.',
+  exists: 'An account with this email already exists. Log in with your password instead.',
   setup: 'Pulse’s server isn’t fully set up yet.',
   server: 'Google sign-in failed. Try again, or use email.',
 };
@@ -45,8 +46,8 @@ export default function WelcomeScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen>
         <View style={{ gap: 10, paddingTop: 28, paddingBottom: 8 }}>
-          <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: colors.accentTint, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="heart" size={26} color={colors.accent} />
+          <View style={{ paddingBottom: 14 }}>
+            <Logo size={56} animate />
           </View>
           <T v="title" style={{ fontSize: 32 }}>{connecting ? 'Sign in to connect Claude' : 'Your health, food and training in one place'}</T>
           <T style={{ color: colors.textSoft, fontSize: 15, lineHeight: 22 }}>

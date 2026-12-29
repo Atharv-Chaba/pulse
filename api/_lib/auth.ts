@@ -4,14 +4,23 @@ import { createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCb, ti
 import { promisify } from 'node:util';
 
 import { sql } from './db';
-import { env, json, readCookie } from './google';
+import { env, json, readCookie, type ScopeGroup } from './google';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
 export const SESSION_COOKIE = 'pulse_session';
 const SESSION_DAYS = 180;
 
-export type User = { id: string; email: string | null; name: string; hasGoogleHealth: boolean; hasAppleIngest: boolean; lastIngestAt: string | null };
+export type User = {
+  id: string;
+  email: string | null;
+  name: string;
+  hasGoogleHealth: boolean;
+  /** Kinds of Google Health data the person chose not to share. */
+  googleHealthMissing: ScopeGroup[];
+  hasAppleIngest: boolean;
+  lastIngestAt: string | null;
+};
 
 function sessionKey() {
   return createHash('sha256').update(`${env('GH_COOKIE_SECRET')}:session`).digest();
@@ -49,6 +58,7 @@ export function publicUser(row: Record<string, unknown>): User {
     email: (row.email as string | null) ?? null,
     name: String(row.name ?? ''),
     hasGoogleHealth: !!row.google_health_token,
+    googleHealthMissing: row.google_health_token && row.google_health_missing ? (String(row.google_health_missing).split(',') as ScopeGroup[]) : [],
     hasAppleIngest: !!row.ingest_token_hash,
     lastIngestAt: row.last_ingest_at ? new Date(row.last_ingest_at as string).toISOString() : null,
   };

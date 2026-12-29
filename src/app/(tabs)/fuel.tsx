@@ -80,7 +80,7 @@ export default function FuelScreen() {
             <Pressable
               key={d}
               accessibilityRole="tab"
-              accessibilityState={{ selected: sel }}
+              aria-selected={sel}
               onPress={() => { setDay(d); setOpen(null); }}
               style={{ flex: 1, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: sel ? colors.accentFill : colors.surface, borderWidth: sel ? 0 : 1, borderColor: colors.line }}>
               <T style={{ fontSize: 11, color: sel ? colors.onAccent : colors.muted }}>{date.toLocaleDateString(undefined, { weekday: 'narrow' })}</T>
@@ -102,7 +102,7 @@ export default function FuelScreen() {
           </View>
           <View style={{ alignItems: 'flex-end', gap: 2 }}>
             <T v="small">Goal {fmtNum(s.goals.kcal)} · Eaten {fmtNum(t.kcal)}</T>
-            {burned !== undefined && <T v="small">Active burn {fmtNum(burned)} (not added)</T>}
+            {!!burned && <T v="small">Active burn {fmtNum(burned)} (not added)</T>}
           </View>
         </Row>
         {macros.map((m) => (
@@ -125,7 +125,7 @@ export default function FuelScreen() {
             <View key={slot} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: colors.line, paddingBottom: opened ? 8 : 0 }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ expanded: opened }}
+                aria-expanded={opened}
                 disabled={!logged.length}
                 onPress={() => setOpen(opened ? null : slot)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 }}>

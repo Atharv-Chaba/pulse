@@ -60,7 +60,7 @@ function Option({ label, hint, selected, onPress, role }: { label: string; hint?
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
+      aria-checked={selected}
       onPress={onPress}
       style={{
         minHeight: hint ? 56 : 42,

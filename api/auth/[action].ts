@@ -2,7 +2,8 @@
 //   POST signup  {email, password, name}
 //   POST login   {email, password}
 //   POST logout
-//   GET  me      the signed-in user, or 401; either way, whether Google is set up
+//   GET  me      the signed-in user, or 401; either way, whether Google sign-in (google) and
+//                Google Health (googleHealth) are available
 import {
   clearSessionCookie,
   currentUser,
@@ -15,7 +16,7 @@ import {
   verifyPassword,
 } from '../_lib/auth';
 import { DatabaseNotConfigured, sql } from '../_lib/db';
-import { googleConfigured, json } from '../_lib/google';
+import { googleConfigured, googleLoginEnabled, json } from '../_lib/google';
 
 const action = (req: Request) => new URL(req.url).pathname.split('/').pop() ?? '';
 
@@ -39,7 +40,7 @@ async function login(req: Request) {
   const rows = email ? await sql`SELECT * FROM users WHERE email = ${email}` : [];
   const ok = rows[0] && (await verifyPassword(String(body.password ?? ''), rows[0].password_hash as string | null));
   if (!ok) {
-    const googleOnly = rows[0] && !rows[0].password_hash && rows[0].google_sub;
+    const googleOnly = googleLoginEnabled() && rows[0] && !rows[0].password_hash && rows[0].google_sub;
     return json(
       { error: 'bad-login', message: googleOnly ? 'This account uses Google sign-in. Tap “Continue with Google”.' : 'Email or password is incorrect.' },
       { status: 401 }
@@ -53,8 +54,9 @@ async function me(req: Request) {
   // keeps working on-device) instead of sending everyone to a sign-up that can't succeed.
   await sql`SELECT 1`;
   const user = await currentUser(req);
-  if (!user) return json({ error: 'signed-out', google: googleConfigured() }, { status: 401 });
-  return json({ user: publicUser(user), google: googleConfigured() });
+  const offers = { google: googleLoginEnabled(), googleHealth: googleConfigured() };
+  if (!user) return json({ error: 'signed-out', ...offers }, { status: 401 });
+  return json({ user: publicUser(user), ...offers });
 }
 
 async function run(fn: () => Promise<Response>) {

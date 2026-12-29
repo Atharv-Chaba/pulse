@@ -49,7 +49,7 @@ function DoneCheck({ done, label, onPress }: { done: boolean; label: string; onP
     Animated.spring(scale, { toValue: 1, speed: 18, bounciness: 14, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [done, scale]);
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={label} onPress={onPress} hitSlop={4}>
+    <Pressable accessibilityRole="checkbox" aria-checked={done} accessibilityLabel={label} onPress={onPress} hitSlop={4}>
       <Animated.View
         style={{
           width: 40,
@@ -73,7 +73,7 @@ function PastWorkout({ w }: { w: Workout }) {
   const [open, setOpen] = useState(false);
   return (
     <Card style={{ gap: 10 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 44, justifyContent: 'center', gap: 4 }}>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={{ minHeight: 44, justifyContent: 'center', gap: 4 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <T v="strong" style={{ flex: 1 }}>{w.name}</T>
           <T v="small">{fromKey(w.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</T>

@@ -9,8 +9,8 @@ import { Choice, Field, MultiChoice, NumberInput, opts, TextField } from '@/comp
 import { Icon, IconName } from '@/components/icon';
 import { PlanReview } from '@/components/plan-review';
 import { Button, Card, Row, Screen, T } from '@/components/ui';
+import { GOOGLE_ERRORS, GoogleHealthSetup, GoogleSource } from '@/health/google-setup';
 import { finishCloudConnect } from '@/health/sync';
-import { googleHealth } from '@/health/provider';
 import { startDemo, useAccount } from '@/lib/account';
 import {
   ACTIVITY_LABEL,
@@ -68,8 +68,9 @@ export default function OnboardingScreen() {
   const link = useStore((s) => s.healthLink);
   const [step, setStep] = useState<Step>(editing || params.google === 'connected' ? 'about' : 'health');
   const [wantsApple, setWantsApple] = useState(link?.provider === 'applehealth');
+  const [googleSetup, setGoogleSetup] = useState<GoogleSource | null>(null);
   const [connecting, setConnecting] = useState(params.google === 'connected');
-  const [healthError, setHealthError] = useState<string | null>(params.google === 'error' ? 'Google Health didn’t connect. You can try again later from Profile → Health data.' : null);
+  const [healthError, setHealthError] = useState<string | null>(params.google === 'error' ? (GOOGLE_ERRORS[params.reason ?? ''] ?? GOOGLE_ERRORS.server) : null);
   const [p, setP] = useState<Profile>(() => {
     const s = getState();
     const latest = s.weights.at(-1)?.kg;
@@ -121,10 +122,12 @@ export default function OnboardingScreen() {
           ))}
         </Row>
         <T v="small">Step {visible.indexOf(step) + 1} of {visible.length}</T>
-        <T v="title">{TITLES[step]}</T>
+        <T v="title">{step === 'health' && googleSetup ? `Connect ${googleSetup === 'samsung' ? 'Samsung Health' : 'Google Health'}` : TITLES[step]}</T>
       </View>
 
-      {step === 'health' && (
+      {step === 'health' && googleSetup && <GoogleHealthSetup source={googleSetup} onCancel={() => setGoogleSetup(null)} />}
+
+      {step === 'health' && !googleSetup && (
         <View style={{ gap: 12 }}>
           <T style={{ color: colors.textSoft, lineHeight: 21 }}>Pulse uses your steps, sleep, heart rate and weight to tailor targets and spot when to push or rest.</T>
           {connecting ? (
@@ -134,17 +137,21 @@ export default function OnboardingScreen() {
             </Row>
           ) : (
             <>
-              {account.google && <SourceOption
-                icon="heart"
-                title="Google Health"
-                detail="Fitbit and Pixel Watch, via your Google account"
-                selected={link?.provider === 'googlehealth'}
-                badge={link?.provider === 'googlehealth' ? 'Connected' : undefined}
-                onPress={() => {
-                  if (link?.provider === 'googlehealth') return setStep('about');
-                  googleHealth.requestAccess();
-                }}
-              />}
+              {account.googleHealth && (
+                <>
+                  <SourceOption
+                    icon="heart"
+                    title="Google Health"
+                    detail="Fitbit and Pixel Watch, with your Google account"
+                    selected={link?.provider === 'googlehealth'}
+                    badge={link?.provider === 'googlehealth' ? 'Connected' : undefined}
+                    onPress={() => (link?.provider === 'googlehealth' ? setStep('about') : setGoogleSetup('google'))}
+                  />
+                  {link?.provider !== 'googlehealth' && (
+                    <SourceOption icon="pulse" title="Samsung Health" detail="Galaxy Watch, through the Google Health app on Android" onPress={() => setGoogleSetup('samsung')} />
+                  )}
+                </>
+              )}
               <SourceOption
                 icon="progress"
                 title="Apple Health"

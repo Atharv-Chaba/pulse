@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { TrendChart } from '@/components/charts';
-import { Bar, Card, Row, Screen, Segmented, T } from '@/components/ui';
+import { MuscleCard } from '@/components/three/muscle-card';
+import { Card, Row, Screen, Segmented, T } from '@/components/ui';
 import { analyzeProgress } from '@/lib/analysis';
-import { addDays, dayKey, fmtMinutes, fmtNum, fromKey } from '@/lib/dates';
-import { exerciseByName, Muscle } from '@/lib/exercises';
+import { addDays, dayKey, fmtMinutes, fromKey } from '@/lib/dates';
+import { exerciseByName } from '@/lib/exercises';
 import { mean, METRICS, series } from '@/lib/metrics';
+import { muscleLoad } from '@/lib/muscles';
 import { strengthTrend } from '@/lib/progression';
-import { SOURCES, weeklySetTarget } from '@/lib/science';
+import { SOURCES } from '@/lib/science';
 import { useStore, workoutVolume } from '@/store';
 import type { State } from '@/store/types';
 import { colors, fonts } from '@/theme/tokens';
@@ -16,10 +18,8 @@ import { colors, fonts } from '@/theme/tokens';
 const RANGES = { '1W': 7, '1M': 30, '3M': 90, '1Y': 365 } as const;
 type Range = keyof typeof RANGES;
 const RANGE_NAME: Record<Range, string> = { '1W': 'a week', '1M': 'a month', '3M': '3 months', '1Y': 'a year' };
-const MUSCLES: Muscle[] = ['chest', 'back', 'shoulders', 'quads', 'hamstrings'];
 const LIFT_WEEKS = 8;
 const barbell = (name: string) => !!exerciseByName(name)?.equipment.includes('barbell');
-const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 /** The barbell lift (or failing that, any lift) trained most often lately, with its estimated max now and at the start of the window. */
 function mainLift(s: State, since: string) {
@@ -62,14 +62,7 @@ export default function ProgressScreen() {
     else if (i > 0) break;
   }
 
-  const [setMin, setMax] = weeklySetTarget(s.profile?.goal ?? 'build_muscle');
-  const sets = Object.fromEntries(MUSCLES.map((m) => [m, 0])) as Partial<Record<Muscle, number>>;
-  for (const w of thisWeek)
-    for (const e of w.exercises) {
-      const m = exerciseByName(e.name)?.muscles[0];
-      if (m && sets[m] !== undefined) sets[m] += e.sets.filter((x) => x.done).length;
-    }
-  const low = MUSCLES.filter((m) => sets[m]! < setMin);
+  const load = muscleLoad(s, today);
 
   const tiles = [
     { label: lift ? `${lift.name}, est. max` : 'Estimated max', value: lift ? `${lift.now.toFixed(1)} kg` : '—', sub: lift ? (lift.gain > 0.5 ? `Up ${lift.gain.toFixed(1)} kg in ${LIFT_WEEKS} weeks` : `Last ${LIFT_WEEKS} weeks`) : 'Log a weighted lift' },
@@ -109,6 +102,8 @@ export default function ProgressScreen() {
         )}
       </Card>
 
+      <MuscleCard load={load} />
+
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {tiles.map((t) => (
           <Card key={t.label} style={{ width: '48%', flexGrow: 1, gap: 4 }}>
@@ -118,22 +113,6 @@ export default function ProgressScreen() {
           </Card>
         ))}
       </View>
-
-      <Card style={{ gap: 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T v="strong">Sets by muscle, last 7 days</T>
-          <T v="small">Target {setMin}–{setMax}</T>
-        </Row>
-        {MUSCLES.map((m) => (
-          <Row key={m} gap={10}>
-            <T style={{ width: 82, fontSize: 13, color: colors.textSoft }}>{capital(m)}</T>
-            <View style={{ flex: 1 }}><Bar progress={sets[m]! / setMax} color={sets[m]! < setMin ? colors.carbs : colors.accent} /></View>
-            <T v="number" style={{ width: 28, textAlign: 'right', fontSize: 14 }}>{sets[m]}</T>
-          </Row>
-        ))}
-        {low.length > 0 && <T v="small" style={{ color: colors.carbs }}>Under target: {low.join(', ')}</T>}
-        <T v="small">{fmtNum(s.workouts.length)} workouts logged in total</T>
-      </Card>
 
       {insights.length > 0 && (
         <Card tone="coach" style={{ gap: 14 }}>

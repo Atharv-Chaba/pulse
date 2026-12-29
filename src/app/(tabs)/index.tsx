@@ -3,6 +3,7 @@ import { Platform, Pressable, View } from 'react-native';
 
 import { WaitingRow } from '@/components/claude';
 import { Icon } from '@/components/icon';
+import { ReadinessDial } from '@/components/three/readiness-dial';
 import { Button, Card, IconButton, Ring, Row, Screen, Skeleton, Stat, T } from '@/components/ui';
 import { healthProvider, useSyncing } from '@/health/sync';
 import { useAccount } from '@/lib/account';
@@ -13,6 +14,9 @@ import type { MetricKey } from '@/lib/metrics';
 import { actions, dayTotals, doneSets, isDemo, previousSetsFor, upNext, useStore } from '@/store';
 import { colors, fonts, radius } from '@/theme/tokens';
 
+/** The dial, and the height of its card while the day's data loads. */
+const DIAL = 204;
+const HERO_HEIGHT = 364;
 const NATIVE_HEALTH = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
 
 export default function TodayScreen() {
@@ -20,8 +24,8 @@ export default function TodayScreen() {
   const s = useStore((x) => x);
   const demo = isDemo(s);
   const syncing = useSyncing();
-  const { google } = useAccount();
-  const healthName = Platform.OS === 'web' && google ? 'Google Health (Fitbit)' : NATIVE_HEALTH;
+  const { googleHealth } = useAccount();
+  const healthName = Platform.OS === 'web' && googleHealth ? 'Google Health' : NATIVE_HEALTH;
   const eaten = dayTotals(s, today);
   const ready = readiness(s, today);
   const health = s.health[today];
@@ -35,7 +39,7 @@ export default function TodayScreen() {
   const rings = [
     { label: 'Calories', value: fmtNum(eaten.kcal), goal: `of ${fmtNum(s.goals.kcal)}`, p: eaten.kcal / s.goals.kcal, color: colors.calories },
     { label: 'Protein', value: `${eaten.protein} g`, goal: `of ${s.goals.protein} g`, p: eaten.protein / s.goals.protein, color: colors.protein },
-    { label: 'Steps', value: fmtNum(health?.steps ?? 0), goal: `of ${fmtNum(s.goals.steps)}`, p: (health?.steps ?? 0) / s.goals.steps, color: colors.accent },
+    { label: 'Steps', value: health?.steps ? fmtNum(health.steps) : '—', goal: `of ${fmtNum(s.goals.steps)}`, p: (health?.steps ?? 0) / s.goals.steps, color: colors.accent },
   ];
 
   const vitals: { metric: MetricKey; label: string; value: string }[] = [
@@ -70,7 +74,7 @@ export default function TodayScreen() {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ gap: 2, flex: 1 }}>
             <T v="small" style={{ fontSize: 13, fontFamily: fonts.medium }}>{longDate(today)}</T>
-            <T v="title" numberOfLines={1}>
+            <T v="title" numberOfLines={1} style={{ fontSize: 24 }}>
               Good {greeting().toLowerCase()}
               {s.profileName ? `, ${s.profileName}` : ''}
             </T>
@@ -108,28 +112,27 @@ export default function TodayScreen() {
         <WaitingRow />
 
         {loadingHealth ? (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <Skeleton width={84} height={84} round />
-            <View style={{ flex: 1, gap: 10 }}>
-              <Skeleton width="70%" height={16} />
-              <Skeleton width="100%" height={30} />
-              <T v="small">Syncing {healthProvider.label}…</T>
-            </View>
+          <Card style={{ alignItems: 'center', gap: 14, height: HERO_HEIGHT }}>
+            <Skeleton width={DIAL} height={DIAL} round />
+            <Skeleton width={190} height={24} />
+            <T v="small">Syncing {healthProvider.label}…</T>
           </Card>
         ) : (
-          ready && (
+          (ready || s.healthLink) && (
             <Card style={{ gap: 14 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Readiness ${ready.score}, ${ready.label}. See all health data`} onPress={() => router.push('/health')}>
-                <Row gap={16}>
-                  <Ring size={92} stroke={9} progress={ready.score / 100} color={colors.accent}>
-                    <T v="display" style={{ fontSize: 30 }}>{ready.score}</T>
-                  </Ring>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <T v="h2">{ready.label}</T>
-                    <T v="small">{source}</T>
-                    <T style={{ fontSize: 13, fontFamily: fonts.semibold, color: colors.accent }}>See all health data</T>
-                  </View>
-                </Row>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ready ? `Readiness ${ready.score} of 100, ${ready.label}. See all health data` : 'No readiness score yet. See all health data'}
+                onPress={() => router.push('/health')}
+                style={{ alignItems: 'center', gap: 10 }}>
+                <ReadinessDial score={ready?.score ?? null} size={DIAL}>
+                  <T style={{ fontFamily: fonts.display, fontSize: 60, lineHeight: 64, letterSpacing: -2 }}>{ready ? ready.score : '—'}</T>
+                  <T v="small" style={{ fontSize: 13, color: colors.textSoft }}>Readiness</T>
+                </ReadinessDial>
+                <View style={{ alignItems: 'center', gap: 4 }}>
+                  <T v="h2">{ready ? ready.label : 'No score yet today'}</T>
+                  <T v="small">{ready ? source : 'It appears once last night’s sleep or HRV syncs'}</T>
+                </View>
               </Pressable>
               <Row gap={8}>
                 {vitals.map((v) => (

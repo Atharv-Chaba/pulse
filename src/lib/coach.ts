@@ -13,12 +13,18 @@ export function slotFor(d = new Date()): MealSlot {
   return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 18 ? 'Snack' : 'Dinner';
 }
 
-export function makeMeal(items: FoodItem[], source: Meal['source'], title?: string): Meal {
+/** The meal a message names ("an apple for dinner"), if any. */
+function slotIn(text: string): MealSlot | undefined {
+  const word = text.match(/\b(breakfast|lunch|dinner|snack)\b/i)?.[1];
+  return word ? ((word[0].toUpperCase() + word.slice(1).toLowerCase()) as MealSlot) : undefined;
+}
+
+export function makeMeal(items: FoodItem[], source: Meal['source'], title?: string, slot: MealSlot = slotFor()): Meal {
   return {
     id: uid(),
     date: dayKey(),
     time: clock(),
-    slot: slotFor(),
+    slot,
     title: title ?? items.map((i) => i.name).join(', '),
     items,
     source,
@@ -69,7 +75,7 @@ export function replyTo(text: string): ChatMessage[] {
   const parsed = parseLog(text);
   const out: ChatMessage[] = [];
   if (parsed.foods.length) {
-    out.push({ id: uid(), role: 'coach', card: { kind: 'meal', meal: makeMeal(parsed.foods, 'chat'), saved: false } });
+    out.push({ id: uid(), role: 'coach', card: { kind: 'meal', meal: makeMeal(parsed.foods, 'chat', undefined, slotIn(text)), saved: false } });
   }
   const coaching: string[] = [];
   if (parsed.exercises.length) {

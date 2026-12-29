@@ -30,7 +30,7 @@ const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
 const textStyles = StyleSheet.create({
   body: { fontFamily: fonts.body, fontSize: 14, color: colors.text, ...tabular },
-  title: { fontFamily: fonts.display, fontSize: 28, color: colors.text, letterSpacing: -0.5, ...tabular },
+  title: { fontFamily: fonts.display, fontSize: 28, color: colors.text, ...tabular },
   h2: { fontFamily: fonts.display, fontSize: 20, color: colors.text, ...tabular },
   label: { fontFamily: fonts.semibold, fontSize: 11, color: colors.muted, letterSpacing: 1 },
   small: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, ...tabular },
@@ -42,8 +42,16 @@ const textStyles = StyleSheet.create({
 
 type Variant = keyof typeof textStyles;
 
+/** Geist is spaced for reading sizes, so headings and large figures close up as they grow. */
+function tracking(size: number) {
+  return size >= 28 ? size * -0.03 : size >= 18 ? size * -0.02 : 0;
+}
+
 export function T({ v = 'body', style, ...rest }: TextProps & { v?: Variant; style?: StyleProp<TextStyle> }) {
-  return <Text {...rest} style={[textStyles[v], style]} />;
+  const { fontFamily, fontSize = 14 } = StyleSheet.flatten<StyleProp<TextStyle>>([textStyles[v], style]) as TextStyle;
+  const heading = fontFamily === fonts.display || fontFamily === fonts.number;
+  // Always set, so a small unit nested in a large figure doesn't inherit the figure's tight spacing.
+  return <Text {...rest} style={[{ letterSpacing: heading ? tracking(fontSize) : 0 }, textStyles[v], style]} />;
 }
 
 // ---- Layout ----------------------------------------------------------------------
@@ -157,7 +165,7 @@ export function Button({
     <Animated.View style={[{ transform: [{ scale: press.scale }] }, style]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: !!disabled }}
+        aria-disabled={!!disabled}
         onPress={onPress}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
@@ -224,7 +232,7 @@ export function Chip({ label, onPress, active }: { label: string; onPress?: () =
     <Animated.View style={{ transform: [{ scale: press.scale }] }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ selected: !!active }}
+        aria-selected={!!active}
         onPress={onPress}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
@@ -254,7 +262,7 @@ export function Segmented<V extends string>({ options, value, onChange, label }:
           <Pressable
             key={o}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
+            aria-selected={on}
             onPress={() => onChange(o)}
             hitSlop={4}
             style={{ flex: 1, height: 38, borderRadius: 14 - pad, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.lineStrong : 'transparent' }}>

@@ -8,11 +8,11 @@ It's an installable web app with accounts and sync, built with React Native, Exp
 
 | Today | Your health | Sleep |
 | --- | --- | --- |
-| ![Today screen with a readiness score of 91, vitals, daily rings and the next workout](docs/screenshots/today.jpg) | ![Health screen with steps, energy, sleep, heart rate, HRV and weight](docs/screenshots/health.jpg) | ![Sleep detail with a week of bars against a 7-hour minimum](docs/screenshots/sleep.jpg) |
+| ![Today screen with a 3D readiness dial at 91, vitals, daily rings and the next workout](docs/screenshots/today.jpg) | ![Health screen with steps, energy, sleep, heart rate, HRV and weight](docs/screenshots/health.jpg) | ![Sleep detail with a week of bars against a 7-hour minimum](docs/screenshots/sleep.jpg) |
 
 | Train | Fuel | Progress | Coach |
 | --- | --- | --- | --- |
-| ![Live workout with sets, weights and a rest timer](docs/screenshots/train.jpg) | ![Food diary with calories, macros and water](docs/screenshots/fuel.jpg) | ![Weight trend, lifts and sets by muscle](docs/screenshots/progress.jpg) | ![Chat that turns a typed meal into a food log entry](docs/screenshots/coach.jpg) |
+| ![Live workout with sets, weights and a rest timer](docs/screenshots/train.jpg) | ![Food diary with calories, macros and water](docs/screenshots/fuel.jpg) | ![3D body with muscles coloured by weekly sets](docs/screenshots/progress.jpg) | ![Chat that turns a typed meal into a food log entry](docs/screenshots/coach.jpg) |
 
 The screenshots show the demo account, which is fictional.
 
@@ -24,15 +24,15 @@ The screenshots show the demo account, which is fictional.
 - **Fuel:** calorie and macro targets based on your body and goal, a meal diary and water tracking.
 - **Coach:** type "3 eggs and 2 slices of toast" or "bench 4x8 at 70" and it becomes a log entry. Open questions go to your own Claude.
 - **Claude connector:** add Pulse to claude.ai and your own Claude plan can turn meal photos into entries, log what you tell it and answer questions about your data. No API key. Food estimates from photos are estimates. [Setup guide](docs/CLAUDE_CONNECTOR.md).
-- **Progress:** weight trend, estimated maxes, weekly sets by muscle, and a review that cites the research behind its advice.
+- **Progress:** weight trend, estimated maxes, a 3D body you can turn that shows weekly sets by muscle, and a review that cites the research behind its advice.
 
 ## Where the data comes from
 
 | Source | How it connects |
 | --- | --- |
-| Fitbit, Pixel Watch | Google Health API, over OAuth |
+| Fitbit, Pixel Watch | Google Health API, over OAuth. Built, not switched on |
 | iPhone, Apple Watch | An iPhone Shortcut posts Apple Health data to the API with a personal key |
-| Samsung Health | Not available on the web. It needs the Android build through Health Connect; that code is in `src/health/` |
+| Samsung Health | On the web, through Health Connect and the Google Health app, using the same Google Health API. The Android build reads Health Connect directly; that code is in `src/health/` |
 
 ## How it's built
 
@@ -64,7 +64,7 @@ npx expo start --web
 
 Open `http://localhost:8081/?demo=1` for the demo. It needs no account or server.
 
-To run accounts, health sync and the Claude connector, deploy to Vercel, add a Neon Postgres database and set the variables in [`.env.example`](.env.example). The tables are created on first use. Set `PULSE_ORIGIN` to your `https://` domain so the connector uses your own address. For Google, create a web OAuth client with the Google Health API enabled and the redirect URI `https://<your-domain>/api/google/callback`.
+To run accounts, health sync and the Claude connector, deploy to Vercel, add a Neon Postgres database and set the variables in [`.env.example`](.env.example). The tables are created on first use. Set `PULSE_ORIGIN` to your `https://` domain so the connector uses your own address. For Google Health and Samsung Health, follow the [setup guide](docs/GOOGLE_HEALTH.md).
 
 ```bash
 npm run build:web     # production build with offline support
@@ -77,7 +77,7 @@ npm run test:api      # API tests
 
 - Coach uses an on-device parser and a small food table. It logs meals and workouts; conversation happens in your Claude, through the connector.
 - Meal photos are only analysed when you ask Claude to process them, and the results are estimates. The demo shows a fixed example and uploads nothing.
-- On the live site you can sign up with email and connect Apple Health. Google sign-in and Google Health are built but not switched on there yet.
+- On the live site you can sign up with email and connect Apple Health. Google Health, Samsung Health and Google sign-in are built but not switched on there, and haven't been tested with a real Google account.
 - There's no email verification or password reset yet.
 - Pulse is not a medical device. Its scores and targets are general guidance.
 
@@ -86,7 +86,7 @@ npm run test:api      # API tests
 ```
 api/              Vercel functions: auth, state sync, Google Health, Apple Health, Claude connector (OAuth, MCP)
 design/           original screen designs
-docs/             connector guide, screenshots
+docs/             connector and Google Health guides, screenshots
 src/app/          screens and routes
 src/components/   UI kit, charts, icons
 src/lib/          training plan, progression, nutrition, metrics, parser

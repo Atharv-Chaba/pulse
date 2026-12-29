@@ -42,6 +42,7 @@ function ensureSchema() {
       password_hash text,
       google_sub text UNIQUE,
       google_health_token text,
+      google_health_missing text,
       ingest_token_hash text UNIQUE,
       last_ingest_at timestamptz,
       created_at timestamptz NOT NULL DEFAULT now()
@@ -69,6 +70,10 @@ function ensureSchema() {
     // Codes and tokens are stored as sha256 hashes. An image is erased once its meal is saved.
     await q`DO $$ BEGIN
       PERFORM pg_advisory_xact_lock(7285731);
+      -- Added after launch; checked first because ALTER TABLE locks the table even when it changes nothing.
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'google_health_missing') THEN
+        ALTER TABLE users ADD COLUMN google_health_missing text;
+      END IF;
       CREATE TABLE IF NOT EXISTS claude_settings (
         user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         enabled boolean NOT NULL DEFAULT true,

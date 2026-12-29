@@ -5,11 +5,13 @@ const assert = require('node:assert');
 const { createHash, randomBytes } = require('node:crypto');
 const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
+const googleTests = require('./google.cjs');
 
 process.env.GH_COOKIE_SECRET = 'local-test-only';
 delete process.env.DATABASE_URL;
 delete process.env.POSTGRES_URL;
 delete process.env.PULSE_ORIGIN;
+for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_LOGIN_ENABLED']) delete process.env[k];
 
 const api = (p) => require(path.join(__dirname, '../../node_modules/.cache/api-test', p));
 const db = api('_lib/db.js');
@@ -357,7 +359,10 @@ async function connector({ a, b }) {
 }
 
 accounts()
-  .then(connector)
+  .then(async (users) => {
+    await connector(users);
+    await googleTests({ ok, req, cookieOf, run, auth, google });
+  })
   .then(() => {
     console.log(passed, 'passed');
     process.exit(0);

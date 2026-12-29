@@ -1,16 +1,28 @@
-// Shared helpers for Google sign-in and the Google Health API (Fitbit / Pixel Watch data).
+// Shared helpers for Google sign-in and the Google Health API (Fitbit, Pixel Watch, and
+// Samsung Health data that reached Google Health through Health Connect).
 // A user's Google Health refresh token is stored AES-GCM-encrypted on their account row.
-// Env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GH_COOKIE_SECRET.
+// Env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GH_COOKIE_SECRET, and GOOGLE_LOGIN_ENABLED for sign-in.
 
 export const HEALTH_API = 'https://health.googleapis.com/v4';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
-export const SCOPES = [
-  'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly',
-  'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly',
-  'https://www.googleapis.com/auth/googlehealth.sleep.readonly',
-  'https://www.googleapis.com/auth/googlehealth.profile.readonly',
-];
+const SCOPE = 'https://www.googleapis.com/auth/googlehealth.';
+
+/** What Pulse asks to read. People can untick any of these on Google's screen. */
+export const HEALTH_SCOPES = {
+  activity: `${SCOPE}activity_and_fitness.readonly`,
+  measurements: `${SCOPE}health_metrics_and_measurements.readonly`,
+  sleep: `${SCOPE}sleep.readonly`,
+};
+export type ScopeGroup = keyof typeof HEALTH_SCOPES;
+export const SCOPE_GROUPS = Object.keys(HEALTH_SCOPES) as ScopeGroup[];
+
+/** The groups left out of a token response's `scope`. Google always sends it; without one, assume nothing is missing. */
+export function missingScopes(scope: string | undefined): ScopeGroup[] {
+  if (scope === undefined) return [];
+  const granted = new Set(scope.split(' '));
+  return SCOPE_GROUPS.filter((g) => !granted.has(HEALTH_SCOPES[g]));
+}
 
 /** Basic identity scopes for "Sign in with Google". */
 export const LOGIN_SCOPES = ['openid', 'email', 'profile'];
@@ -27,9 +39,14 @@ export function env(name: 'GOOGLE_CLIENT_ID' | 'GOOGLE_CLIENT_SECRET' | 'GH_COOK
   return v;
 }
 
-/** Whether this deployment has Google keys; the app hides its Google buttons without them. */
+/** Whether this deployment has Google keys, so Google Health can be connected. */
 export function googleConfigured() {
   return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GH_COOKIE_SECRET);
+}
+
+/** Signing in with Google is separate from Google Health and off unless switched on. */
+export function googleLoginEnabled() {
+  return googleConfigured() && process.env.GOOGLE_LOGIN_ENABLED === 'true';
 }
 
 export function redirectUri(req: Request) {
@@ -81,7 +98,15 @@ export async function unseal(sealed: string): Promise<string | null> {
 
 // ---- OAuth tokens ----------------------------------------------------------------
 
-export class ReauthRequired extends Error {}
+export class ReauthRequired extends Error {
+  /** `revoked`: Google said the stored token will never work again. */
+  constructor(
+    message: string,
+    public revoked = false
+  ) {
+    super(message);
+  }
+}
 
 export async function exchangeCode(req: Request, code: string) {
   const res = await fetch(TOKEN_URL, {
@@ -96,7 +121,7 @@ export async function exchangeCode(req: Request, code: string) {
     }),
   });
   if (!res.ok) throw new Error(`Token exchange failed (${res.status})`);
-  return (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number };
+  return (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number; scope?: string };
 }
 
 /** Fresh access token from a sealed refresh token (stored on the user's account row). */
@@ -113,10 +138,15 @@ export async function accessTokenFor(sealedRefreshToken: string | null | undefin
       grant_type: 'refresh_token',
     }),
   });
-  // invalid_grant: revoked, or expired (refresh tokens last 7 days while the Google app is in Testing).
-  if (res.status === 400 || res.status === 401) throw new ReauthRequired('Google sign-in expired');
-  if (!res.ok) throw new Error(`Token refresh failed (${res.status})`);
-  return ((await res.json()) as { access_token: string }).access_token;
+  if (!res.ok) {
+    // invalid_grant: revoked, or expired (refresh tokens last 7 days while the Google app is in Testing).
+    // Anything else, such as a wrong client secret, is ours to fix and reconnecting wouldn't help.
+    const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+    if (error === 'invalid_grant') throw new ReauthRequired('Google access expired', true);
+    throw new Error(`Token refresh failed (${res.status})`);
+  }
+  const { access_token, scope } = (await res.json()) as { access_token: string; scope?: string };
+  return { token: access_token, missing: missingScopes(scope) };
 }
 
 // ---- Health API calls -------------------------------------------------------------
@@ -140,12 +170,18 @@ export async function healthPost<T>(token: string, path: string, body: unknown):
   return res.json() as Promise<T>;
 }
 
+/** Keeps only the status and the one reason Pulse acts on: Google's error text stays out of logs and responses. */
 export class HealthApiError extends Error {
+  name = 'HealthApiError';
+  code: string;
+  notLinked: boolean;
   constructor(
     public status: number,
-    public body: string
+    body: string
   ) {
     super(`Google Health API ${status}`);
+    this.code = String(status);
+    this.notLinked = body.includes('ACCOUNT_NOT_LINKED');
   }
 }
 

@@ -12,6 +12,24 @@ function wave(i: number) {
   return Math.sin(i * 1.7) * 0.5 + Math.sin(i * 0.37) * 0.3;
 }
 
+const SAMPLE_WEIGH_INS = 91;
+const sampleKg = (daysAgo: number) => Math.round((78.2 + daysAgo * 0.033 + wave(daysAgo) * 0.35) * 10) / 10;
+
+/**
+ * Drops the sample weigh-ins from a weight history and keeps everything else. They are a fixed
+ * run of days, so one that starts the history and matches day for day is the sample.
+ * `keepLast` spares its final day, which setup replaces with the person's own weight.
+ */
+export function withoutSampleWeights(weights: State['weights'], keepLast = false): State['weights'] {
+  if (!weights.length) return weights;
+  const daysAgo = new Map(Array.from({ length: SAMPLE_WEIGH_INS }, (_, k) => [addDays(weights[0].date, k), SAMPLE_WEIGH_INS - 1 - k]));
+  const isSample = (w: State['weights'][number]) => {
+    const i = daysAgo.get(w.date);
+    return i !== undefined && w.kg === sampleKg(i) && !(keepLast && i === 0);
+  };
+  return weights.filter(isSample).length < 30 ? weights : weights.filter((w) => !isSample(w));
+}
+
 export function seedState({ sample = true }: { sample?: boolean } = {}): State {
   const today = dayKey();
   const at = (daysAgo: number, hour: number) => {
@@ -65,9 +83,9 @@ export function seedState({ sample = true }: { sample?: boolean } = {}): State {
     };
   }
 
-  const weights = Array.from({ length: 91 }, (_, k) => {
-    const i = 90 - k;
-    return { date: addDays(today, -i), kg: Math.round((78.2 + i * 0.033 + wave(i) * 0.35) * 10) / 10 };
+  const weights = Array.from({ length: SAMPLE_WEIGH_INS }, (_, k) => {
+    const i = SAMPLE_WEIGH_INS - 1 - k;
+    return { date: addDays(today, -i), kg: sampleKg(i) };
   });
 
   return {

@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const dist = 'dist';
+/** Another folder can be given to check a build outside dist. */
+const dist = process.argv[2] ?? 'dist';
 const skip = new Set(['sw.js', 'precache.json', 'metadata.json']);
 
 function walk(dir) {

@@ -4,8 +4,10 @@ import { Pressable, View } from 'react-native';
 
 import { Sparkline } from '@/components/charts';
 import { Icon } from '@/components/icon';
-import { Card, IconButton, Ring, Row, Screen, Skeleton, T } from '@/components/ui';
+import { ReadinessDial } from '@/components/three/readiness-dial';
+import { Card, IconButton, Row, Screen, Skeleton, T } from '@/components/ui';
 import { activeProvider, useSyncing } from '@/health/sync';
+import { useAccount } from '@/lib/account';
 import { ago, dayKey } from '@/lib/dates';
 import { readiness } from '@/lib/insights';
 import { mean, METRIC_KEYS, MetricKey, METRICS, series } from '@/lib/metrics';
@@ -40,6 +42,7 @@ function MetricTile({ s, metric }: { s: State; metric: MetricKey }) {
 }
 
 export default function HealthScreen() {
+  const { googleHealth } = useAccount();
   const s = useStore((x) => x);
   const syncing = useSyncing();
   const ready = readiness(s, dayKey());
@@ -55,23 +58,23 @@ export default function HealthScreen() {
         <T v="title" style={{ flex: 1, fontSize: 24 }}>Your health</T>
       </Row>
 
-      {ready && (
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <Ring size={96} stroke={9} progress={ready.score / 100} color={colors.accent}>
-            <T v="display">{ready.score}</T>
-          </Ring>
-          <View style={{ flex: 1, gap: 4 }}>
-            <T v="h2" style={{ fontSize: 18 }}>{ready.label}</T>
-            <T v="small" style={{ fontSize: 13, lineHeight: 19, color: colors.textSoft }}>
-              {ready.health.hrv && ready.health.sleepMin
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <ReadinessDial score={ready?.score ?? null} size={136}>
+          <T v="display" style={{ fontSize: 42, lineHeight: 46, letterSpacing: -1 }}>{ready ? ready.score : '—'}</T>
+        </ReadinessDial>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T v="h2" style={{ fontSize: 18 }}>{ready ? ready.label : 'No readiness yet'}</T>
+          <T v="small" style={{ fontSize: 13, lineHeight: 19, color: colors.textSoft }}>
+            {!ready
+              ? 'Your score appears once last night’s sleep or HRV is in.'
+              : ready.health.hrv && ready.health.sleepMin
                 ? 'Half last night’s sleep against 8 hours, half your HRV against its weekly average.'
                 : ready.health.hrv
                   ? 'Your HRV against its weekly average.'
                   : 'Last night’s sleep against 8 hours.'}
-            </T>
-          </View>
-        </Card>
-      )}
+          </T>
+        </View>
+      </Card>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {METRIC_KEYS.map((k) =>
@@ -91,7 +94,7 @@ export default function HealthScreen() {
         <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <T v="strong">{link ? activeProvider().label : 'Connect a health source'}</T>
-            <T v="small">{link ? (link.error ? 'Last sync failed' : link.lastSync ? `Synced ${ago(link.lastSync)}` : 'Not synced yet') : 'Fitbit, Pixel Watch, iPhone or Apple Watch'}</T>
+            <T v="small">{link ? (link.error ? 'Last sync failed' : link.lastSync ? `Synced ${ago(link.lastSync)}` : 'Not synced yet') : googleHealth ? 'Fitbit, Pixel, Galaxy or Apple Watch' : 'iPhone or Apple Watch'}</T>
           </View>
           <Icon name="chevron" size={18} color={colors.muted} />
         </Card>

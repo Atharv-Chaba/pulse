@@ -44,12 +44,12 @@ export const colors = {
 export const blur = { card: 40, bar: 60 } as const;
 
 export const fonts = {
-  body: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
-  display: 'SpaceGrotesk_700Bold',
-  number: 'SpaceGrotesk_600SemiBold',
+  body: 'Geist_400Regular',
+  medium: 'Geist_500Medium',
+  semibold: 'Geist_600SemiBold',
+  bold: 'Geist_700Bold',
+  display: 'Geist_700Bold',
+  number: 'Geist_600SemiBold',
 } as const;
 
 // Nested corners follow inner = outer − padding: a card (24) with 14 padding holds

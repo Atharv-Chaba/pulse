@@ -1,4 +1,5 @@
-// Health data sources on the web app: Google Health (Fitbit / Pixel Watch) by sign-in,
+// Health data sources on the web app: Google Health (Fitbit, Pixel Watch, and Samsung Health
+// through Health Connect) with a Google account,
 // Apple Health through an iPhone Shortcut that uploads daily totals with a personal key.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -8,22 +9,18 @@ import { CopyRow } from '@/components/copy-row';
 import { Field } from '@/components/form';
 import { Icon, IconName } from '@/components/icon';
 import { Button, Card, IconButton, Row, Screen, T } from '@/components/ui';
-import { googleHealth } from '@/health/provider';
-import { activeProvider, connectHealth, disconnectHealth, finishCloudConnect, syncHealth } from '@/health/sync';
+import { GOOGLE_ERRORS, GoogleHealthSetup, GoogleSource } from '@/health/google-setup';
+import { activeProvider, disconnectHealth, finishCloudConnect, syncHealth } from '@/health/sync';
 import { createAppleKey, deleteAppleKey, useAccount } from '@/lib/account';
 import { ago, fmtMinutes, fmtNum } from '@/lib/dates';
 import { goBack } from '@/lib/nav';
 import { dayKey, isDemo, useStore } from '@/store';
 import { colors, fonts, radius } from '@/theme/tokens';
 
-const GOOGLE_ERRORS: Record<string, string> = {
-  denied: 'You cancelled Google sign-in, or didn’t allow the health permissions.',
-  'not-linked': 'Your Google account isn’t linked to a Google Health profile yet. Open the Google Health (Fitbit) app, link your Google account, then connect again.',
-  'no-refresh': 'Google didn’t grant offline access. Remove Pulse at myaccount.google.com/permissions, then connect again.',
-  state: 'Sign-in expired or was opened in another browser. Try again from this screen.',
-  'signed-out': 'Your Pulse session ended. Log in again, then connect.',
-  server: 'Pulse couldn’t finish Google sign-in. Try again.',
-  setup: 'Google Health isn’t set up on the server yet.',
+const SHARED_DATA = {
+  activity: 'steps and calories',
+  measurements: 'heart rate, heart rate variability and weight',
+  sleep: 'sleep',
 };
 
 const ORIGIN = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://pulse-healthapp.vercel.app';
@@ -65,6 +62,7 @@ export default function ConnectScreen() {
   const params = useLocalSearchParams<{ google?: string; reason?: string; setup?: string }>();
   const [busy, setBusy] = useState(params.google === 'connected');
   const [appleSetup, setAppleSetup] = useState(params.setup === 'apple');
+  const [googleSetup, setGoogleSetup] = useState<GoogleSource | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     params.google && params.google !== 'connected' ? (GOOGLE_ERRORS[params.reason ?? ''] ?? 'Google sign-in did not finish. Try again.') : null
@@ -104,7 +102,8 @@ export default function ConnectScreen() {
   }
 
   const provider = activeProvider();
-  const expired = !!link?.error && /expired|reconnect|signed out/i.test(link.error);
+  const expired = !!link?.error && /expired|reconnect/i.test(link.error);
+  const notShared = link?.provider === 'googlehealth' ? (account.user?.googleHealthMissing ?? []) : [];
   const lastUpload = account.user?.lastIngestAt;
 
   return (
@@ -114,7 +113,7 @@ export default function ConnectScreen() {
           <Icon name="back" size={20} />
         </IconButton>
         <View style={{ flex: 1 }}>
-          <T v="title" style={{ fontSize: 24 }}>{link ? `Synced with ${provider.label}` : appleSetup ? 'Set up Apple Health' : 'Connect your health data'}</T>
+          <T v="title" style={{ fontSize: 24 }}>{googleSetup ? `Connect ${googleSetup === 'samsung' ? 'Samsung Health' : 'Google Health'}` : link ? `Synced with ${provider.label}` : appleSetup ? 'Set up Apple Health' : 'Connect your health data'}</T>
           <T v="small">Steps, sleep, heart rate and weight shape your targets</T>
         </View>
       </Row>
@@ -126,14 +125,16 @@ export default function ConnectScreen() {
         </Row>
       )}
 
-      {link && !appleSetup && (
+      {googleSetup && <GoogleHealthSetup source={googleSetup} onCancel={() => setGoogleSetup(null)} />}
+
+      {link && !appleSetup && !googleSetup && (
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
             <T v="strong" style={{ fontSize: 15 }}>Today from {provider.label}</T>
-            <T style={{ color: colors.accent, fontFamily: fonts.semibold, fontSize: 12 }}>Connected</T>
+            <T style={{ color: expired ? colors.muted : colors.accent, fontFamily: fonts.semibold, fontSize: 12 }}>{expired ? 'Expired' : 'Connected'}</T>
           </Row>
-          <Row style={{ justifyContent: 'space-between' }}><T>Steps</T><T v="number">{fmtNum(today?.steps ?? 0)}</T></Row>
-          <Row style={{ justifyContent: 'space-between' }}><T>Calories burned</T><T v="number">{fmtNum((today?.restingKcal ?? 0) + (today?.activeKcal ?? 0))}</T></Row>
+          <Row style={{ justifyContent: 'space-between' }}><T>Steps</T><T v="number">{today?.steps ? fmtNum(today.steps) : '—'}</T></Row>
+          <Row style={{ justifyContent: 'space-between' }}><T>Calories burned</T><T v="number">{today ? fmtNum(today.restingKcal + today.activeKcal) : '—'}</T></Row>
           <Row style={{ justifyContent: 'space-between' }}><T>Sleep last night</T><T v="number">{today?.sleepMin ? fmtMinutes(today.sleepMin) : '—'}</T></Row>
           <T v="small">
             {link.error
@@ -146,12 +147,18 @@ export default function ConnectScreen() {
                   ? `Synced ${ago(link.lastSync)}`
                   : 'Not synced yet'}
           </T>
-          {error && <T style={{ color: colors.calories }}>{error}</T>}
+          {notShared.length > 0 && (
+            <T v="small" style={{ lineHeight: 18 }}>
+              Not shared with Pulse, so left empty: {notShared.map((g) => SHARED_DATA[g]).join('; ')}.
+            </T>
+          )}
+          {error && error !== link.error && <T style={{ color: colors.calories }}>{error}</T>}
           {expired && link.provider === 'googlehealth' ? (
-            <Button title="Reconnect Google Health" onPress={() => connectHealth(googleHealth)} />
+            <Button title="Reconnect Google Health" onPress={() => setGoogleSetup('google')} />
           ) : (
             <Button title={busy ? 'Syncing…' : 'Sync now'} kind="secondary" onPress={refresh} disabled={busy} />
           )}
+          {notShared.length > 0 && !expired && <Button title="Change what’s shared" kind="ghost" onPress={() => setGoogleSetup('google')} />}
           {link.provider === 'applehealth' && <Button title="Show Shortcut setup" kind="ghost" onPress={() => setAppleSetup(true)} />}
           <Button
             title="Disconnect"
@@ -167,17 +174,23 @@ export default function ConnectScreen() {
       {demo && (
         <Card>
           <T v="strong">Sources need an account</T>
-          <T style={{ color: colors.textSoft, lineHeight: 20 }}>The demo uses sample data. Leave it from your profile and sign up to connect Google Health or Apple Health.</T>
+          <T style={{ color: colors.textSoft, lineHeight: 20 }}>The demo uses sample data. Leave it from your profile and sign up to connect your own.</T>
         </Card>
       )}
 
-      {!demo && !link && !appleSetup && !busy && (
+      {!demo && !link && !appleSetup && !googleSetup && !busy && (
         <>
-          {account.google && <SourceCard icon="heart" title="Google Health" detail="Fitbit and Pixel Watch, one tap with your Google account" onPress={() => connectHealth(googleHealth)} />}
+          {account.googleHealth && (
+            <>
+              <SourceCard icon="heart" title="Google Health" detail="Fitbit and Pixel Watch, with your Google account" onPress={() => setGoogleSetup('google')} />
+              <SourceCard icon="pulse" title="Samsung Health" detail="Galaxy Watch, through the Google Health app on Android" onPress={() => setGoogleSetup('samsung')} />
+            </>
+          )}
           <SourceCard icon="progress" title="Apple Health" detail="iPhone and Apple Watch, via a Shortcut that uploads once a day" onPress={() => setAppleSetup(true)} />
           {error && <T style={{ color: colors.calories }}>{error}</T>}
           <T v="small" style={{ lineHeight: 18 }}>
-            Read-only. Pulse stores daily totals in your account, never raw samples or location. Samsung Health has no web connection, so it isn’t offered.
+            Read-only. Pulse stores daily totals in your account, never raw samples or location.
+            {!account.googleHealth && ' Fitbit, Pixel Watch and Samsung Health can’t be connected here at the moment.'}
           </T>
         </>
       )}

@@ -1,5 +1,7 @@
-// Reads daily totals from the Google Health API for one user (Fitbit / Pixel Watch).
-import { healthGet, healthPost, HealthApiError } from './google';
+// Reads daily totals from the Google Health API for one user: Fitbit, Pixel Watch, and other
+// apps such as Samsung Health whose records the Google Health app uploads from Health Connect.
+// Every request uses the default data source family (all-sources), which includes those records.
+import { healthGet, healthPost, HealthApiError, ReauthRequired, type ScopeGroup } from './google';
 
 type CivilDate = { year: number; month: number; day: number };
 type Rollup = {
@@ -11,16 +13,19 @@ type Rollup = {
 };
 type SleepPoint = {
   sleep?: {
-    interval?: { endTime?: string; endUtcOffset?: string };
-    summary?: { minutesAsleep?: string };
-    metadata?: { main?: boolean };
-    mainSleep?: boolean;
+    interval?: { startTime?: string; endTime?: string; endUtcOffset?: string; civilEndTime?: { date?: CivilDate } };
+    summary?: { minutesAsleep?: string; stagesSummary?: { type?: string; minutes?: string }[] };
+    metadata?: { mainSleep?: boolean };
   };
 };
 type DailyPoint = {
   dailyRestingHeartRate?: { date?: CivilDate; beatsPerMinute?: string };
   dailyHeartRateVariability?: { date?: CivilDate; averageHeartRateVariabilityMilliseconds?: number };
 };
+
+export type Metric = 'steps' | 'activeKcal' | 'restingKcal' | 'sleepMin' | 'hrv' | 'restingHr';
+/** null: Google has no reading. 0 only when Google reported a zero. */
+export type GoogleDay = { date: string } & Record<Metric, number | null>;
 
 export const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -36,22 +41,32 @@ export function addDays(key: string, n: number) {
 }
 const midnight = (key: string) => ({ date: civil(key), time: { hours: 0, minutes: 0, seconds: 0, nanos: 0 } });
 
+/** A rounded reading; int64 fields arrive as strings, and an absent field is no reading, not zero. */
+function num(v: string | number | undefined): number | null {
+  const n = v === undefined || v === '' ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+/** For readings that can't really be zero. */
+const positive = (v: string | number | undefined) => num(v) || null;
+
+/** One total per calendar day. Google allows 90 days per request and per page, but 14 for total-calories. */
 async function dailyRollUp(token: string, type: string, from: string, toExclusive: string) {
   const res = await healthPost<{ rollupDataPoints?: Rollup[] }>(token, `users/me/dataTypes/${type}/dataPoints:dailyRollUp`, {
     range: { start: midnight(from), end: midnight(toExclusive) },
     windowSizeDays: 1,
-    pageSize: 90,
+    pageSize: type === 'total-calories' ? 14 : 90,
   });
   return res.rollupDataPoints ?? [];
 }
 
-async function listAll<T>(token: string, type: string, filter: string, pageSize: number) {
+/** Data points with overlapping records from several sources merged by Google (`list` would return each copy). */
+async function reconcile<T>(token: string, type: string, filter: string, pageSize: number) {
   const out: T[] = [];
   let pageToken = '';
   for (let i = 0; i < 10; i++) {
     const params: Record<string, string> = { filter, pageSize: String(pageSize) };
     if (pageToken) params.pageToken = pageToken;
-    const res = await healthGet<{ dataPoints?: T[]; nextPageToken?: string }>(token, `users/me/dataTypes/${type}/dataPoints`, params);
+    const res = await healthGet<{ dataPoints?: T[]; nextPageToken?: string }>(token, `users/me/dataTypes/${type}/dataPoints:reconcile`, params);
     out.push(...(res.dataPoints ?? []));
     pageToken = res.nextPageToken ?? '';
     if (!pageToken) break;
@@ -60,83 +75,115 @@ async function listAll<T>(token: string, type: string, filter: string, pageSize:
 }
 
 /** Local calendar date a sleep session ended on (uses the recorded UTC offset, e.g. "19800s"). */
-function sleepEndDay(p: SleepPoint) {
-  const end = p.sleep?.interval?.endTime;
-  if (!end) return '';
-  const offsetSec = parseInt(p.sleep?.interval?.endUtcOffset ?? '0', 10) || 0;
-  return new Date(new Date(end).getTime() + offsetSec * 1000).toISOString().slice(0, 10);
+function sleepEndDay({ sleep }: SleepPoint) {
+  const { endTime, endUtcOffset, civilEndTime } = sleep?.interval ?? {};
+  if (civilEndTime?.date) return keyOf(civilEndTime.date);
+  const end = Date.parse(endTime ?? '');
+  if (Number.isNaN(end)) return '';
+  return new Date(end + (parseInt(endUtcOffset ?? '0', 10) || 0) * 1000).toISOString().slice(0, 10);
+}
+
+/** Minutes asleep. Sleep from other apps can lack the summary, or stages: then use what it does have. */
+function minutesAsleep({ sleep }: SleepPoint): number | null {
+  const asleep = positive(sleep?.summary?.minutesAsleep);
+  if (asleep) return asleep;
+  const stages = (sleep?.summary?.stagesSummary ?? []).filter((s) => ['LIGHT', 'DEEP', 'REM', 'ASLEEP'].includes(s.type ?? ''));
+  const staged = stages.reduce((m, s) => m + (num(s.minutes) ?? 0), 0);
+  if (staged) return staged;
+  const span = (Date.parse(sleep?.interval?.endTime ?? '') - Date.parse(sleep?.interval?.startTime ?? '')) / 60000;
+  return span > 0 && span <= 1440 ? Math.round(span) : null;
 }
 
 export class NotLinked extends Error {}
 
-/** Daily totals for [from, to] inclusive (max 14 days) plus 90 days of weigh-ins. */
-export async function readGoogleDays(token: string, from: string, to: string) {
-  const toExclusive = addDays(to, 1);
-  const dateRange = (field: string) => `${field} >= "${from}" AND ${field} < "${toExclusive}"`;
-  // Each metric is independent: one failing (e.g. no HRV on this device) shouldn't drop the rest.
-  const [steps, total, active, weight, rhr, hrv, sleep] = await Promise.allSettled([
-    dailyRollUp(token, 'steps', from, toExclusive),
-    dailyRollUp(token, 'total-calories', from, toExclusive),
-    dailyRollUp(token, 'active-energy-burned', from, toExclusive),
-    dailyRollUp(token, 'weight', addDays(toExclusive, -90), toExclusive),
-    listAll<DailyPoint>(token, 'daily-resting-heart-rate', dateRange('dailyRestingHeartRate.date'), 90),
-    listAll<DailyPoint>(token, 'daily-heart-rate-variability', dateRange('dailyHeartRateVariability.date'), 90),
-    listAll<SleepPoint>(token, 'sleep', dateRange('sleep.interval.civil_end_time'), 25),
-  ]);
+/** Which permission each request needs, and the readings it feeds. */
+const SOURCES = {
+  steps: { scope: 'activity', feeds: ['steps'] },
+  active: { scope: 'activity', feeds: ['activeKcal', 'restingKcal'] },
+  total: { scope: 'activity', feeds: ['restingKcal'] },
+  weight: { scope: 'measurements', feeds: [] },
+  rhr: { scope: 'measurements', feeds: ['restingHr'] },
+  hrv: { scope: 'measurements', feeds: ['hrv'] },
+  sleep: { scope: 'sleep', feeds: ['sleepMin'] },
+} satisfies Record<string, { scope: ScopeGroup; feeds: Metric[] }>;
+type Source = keyof typeof SOURCES;
 
-  const warnings: string[] = [];
-  const ok = <T,>(r: PromiseSettledResult<T[]>, name: string): T[] => {
-    if (r.status === 'fulfilled') return r.value;
-    const err = r.reason;
-    warnings.push(`${name}: ${err instanceof HealthApiError ? `${err.status} ${err.body.slice(0, 200)}` : String(err)}`);
-    return [];
+/**
+ * Daily totals for [from, to] inclusive (max 14 days) plus 90 days of weigh-ins.
+ * `failed` names readings Google didn't answer for, so the app can keep the ones it has.
+ */
+export async function readGoogleDays(token: string, from: string, to: string, missing: ScopeGroup[] = []) {
+  const toExclusive = addDays(to, 1);
+  const range = (field: string) => `${field} >= "${from}" AND ${field} < "${toExclusive}"`;
+
+  // Each request is independent: one failing shouldn't drop the rest.
+  const errors: unknown[] = [];
+  const failed = new Set<Metric>();
+  let asked = 0;
+  async function read<T>(source: Source, request: () => Promise<T[]>): Promise<T[]> {
+    const { scope, feeds } = SOURCES[source];
+    if (missing.includes(scope)) return [];
+    asked++;
+    try {
+      return await request();
+    } catch (e) {
+      errors.push(e);
+      feeds.forEach((m) => failed.add(m));
+      console.error('google health', source, e instanceof HealthApiError ? e.status : 'error');
+      return [];
+    }
+  }
+  const [steps, active, total, weight, rhr, hrv, sleep] = await Promise.all([
+    read('steps', () => dailyRollUp(token, 'steps', from, toExclusive)),
+    read('active', () => dailyRollUp(token, 'active-energy-burned', from, toExclusive)),
+    read('total', () => dailyRollUp(token, 'total-calories', from, toExclusive)),
+    read('weight', () => dailyRollUp(token, 'weight', addDays(toExclusive, -90), toExclusive)),
+    read('rhr', () => reconcile<DailyPoint>(token, 'daily-resting-heart-rate', range('daily_resting_heart_rate.date'), 90)),
+    read('hrv', () => reconcile<DailyPoint>(token, 'daily-heart-rate-variability', range('daily_heart_rate_variability.date'), 90)),
+    read('sleep', () => reconcile<SleepPoint>(token, 'sleep', range('sleep.interval.civil_end_time'), 25)),
+  ]);
+  if (errors.some((e) => e instanceof HealthApiError && e.notLinked)) throw new NotLinked('Google Health profile not linked');
+  if (errors.some((e) => e instanceof HealthApiError && e.status === 401)) throw new ReauthRequired('Google access expired');
+  if (errors.length === asked) throw errors[0];
+
+  const days: Record<string, GoogleDay> = {};
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    days[d] = { date: d, steps: null, activeKcal: null, restingKcal: null, sleepMin: null, hrv: null, restingHr: null };
+  }
+  const set = (date: string, metric: Metric, value: number | null) => {
+    if (days[date]) days[date][metric] = value;
   };
 
-  const linked = [steps, total, active, rhr, hrv, sleep].find(
-    (r) => r.status === 'rejected' && r.reason instanceof HealthApiError && r.reason.body.includes('ACCOUNT_NOT_LINKED')
-  );
-  if (linked) throw new NotLinked('Google Health profile not linked');
-
-  const days: Record<string, { date: string; steps: number; activeKcal: number; restingKcal: number; sleepMin: number; hrv: number; restingHr: number }> = {};
-  for (let d = from; d <= to; d = addDays(d, 1)) {
-    days[d] = { date: d, steps: 0, activeKcal: 0, restingKcal: 0, sleepMin: 0, hrv: 0, restingHr: 0 };
+  for (const p of steps) set(keyOf(p.civilStartTime?.date), 'steps', num(p.steps?.countSum));
+  for (const p of active) set(keyOf(p.civilStartTime?.date), 'activeKcal', num(p.activeEnergyBurned?.kcalSum));
+  // Without active energy there is no telling how much of the total was resting.
+  for (const p of total) {
+    const date = keyOf(p.civilStartTime?.date);
+    const all = num(p.totalCalories?.kcalSum);
+    const moving = days[date]?.activeKcal ?? null;
+    if (all !== null && moving !== null && all > moving) set(date, 'restingKcal', all - moving);
   }
-  const totals: Record<string, number> = {};
+  for (const { dailyRestingHeartRate: r } of rhr) set(keyOf(r?.date), 'restingHr', positive(r?.beatsPerMinute));
+  for (const { dailyHeartRateVariability: r } of hrv) set(keyOf(r?.date), 'hrv', positive(r?.averageHeartRateVariabilityMilliseconds));
 
-  for (const p of ok(steps, 'steps')) {
-    const d = days[keyOf(p.civilStartTime?.date)];
-    if (d) d.steps = Number(p.steps?.countSum ?? 0);
+  // Sleep: one session per night. Google flags the main one; without a flag, take the longest,
+  // because adding them up could count a night twice.
+  const nights: Record<string, { min: number; main: boolean }> = {};
+  for (const p of sleep) {
+    const day = sleepEndDay(p);
+    const min = minutesAsleep(p);
+    if (!min) continue;
+    const main = p.sleep?.metadata?.mainSleep === true;
+    const best = nights[day];
+    if (!best || (main && !best.main) || (main === best.main && min > best.min)) nights[day] = { min, main };
   }
-  for (const p of ok(active, 'active-energy-burned')) {
-    const d = days[keyOf(p.civilStartTime?.date)];
-    if (d) d.activeKcal = Math.round(p.activeEnergyBurned?.kcalSum ?? 0);
-  }
-  for (const p of ok(total, 'total-calories')) totals[keyOf(p.civilStartTime?.date)] = p.totalCalories?.kcalSum ?? 0;
-  for (const d of Object.values(days)) d.restingKcal = Math.max(0, Math.round((totals[d.date] ?? 0) - d.activeKcal));
+  for (const [day, { min }] of Object.entries(nights)) set(day, 'sleepMin', min);
 
-  for (const p of ok(rhr, 'daily-resting-heart-rate')) {
-    const d = days[keyOf(p.dailyRestingHeartRate?.date)];
-    if (d) d.restingHr = Number(p.dailyRestingHeartRate?.beatsPerMinute ?? 0);
-  }
-  for (const p of ok(hrv, 'daily-heart-rate-variability')) {
-    const d = days[keyOf(p.dailyHeartRateVariability?.date)];
-    if (d) d.hrv = Math.round(p.dailyHeartRateVariability?.averageHeartRateVariabilityMilliseconds ?? 0);
-  }
+  const weights = weight.flatMap((p) => {
+    const date = keyOf(p.civilStartTime?.date);
+    const grams = p.weight?.weightGramsAvg;
+    return date && grams ? [{ date, kg: Math.round(grams / 100) / 10 }] : [];
+  });
 
-  // Sleep: count the main sleep of each night; with no session flagged as main, add them all.
-  const sleepPoints = ok(sleep, 'sleep');
-  const byDay: Record<string, SleepPoint[]> = {};
-  for (const p of sleepPoints) (byDay[sleepEndDay(p)] ??= []).push(p);
-  for (const [day, points] of Object.entries(byDay)) {
-    const d = days[day];
-    if (!d) continue;
-    const main = points.filter((p) => p.sleep?.metadata?.main || p.sleep?.mainSleep);
-    d.sleepMin = (main.length ? main : points).reduce((m, p) => m + Number(p.sleep?.summary?.minutesAsleep ?? 0), 0);
-  }
-
-  const weights = ok(weight, 'weight')
-    .filter((p) => p.weight?.weightGramsAvg)
-    .map((p) => ({ date: keyOf(p.civilStartTime?.date), kg: Math.round((p.weight!.weightGramsAvg! / 1000) * 10) / 10 }));
-
-  return { days: Object.values(days), weights, warnings };
+  return { days: Object.values(days), weights, failed: [...failed], missing };
 }

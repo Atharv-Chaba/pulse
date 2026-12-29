@@ -7,7 +7,7 @@ import { buildProgram, computeTargets } from '@/lib/plan';
 import { Profile, upgradeProfile } from '@/lib/profile';
 import { DEMO_ID, demoState } from './demo';
 import { readSaved, writeSaved } from './persist';
-import { seedState } from './seed';
+import { seedState, withoutSampleWeights } from './seed';
 import { nextTemplate, templateExercises } from './templates';
 import type { ChatMessage, DayHealth, HealthLink, Meal, State, Workout, WorkoutExercise } from './types';
 
@@ -23,6 +23,8 @@ function upgrade(s: State): State {
     removed: Array.isArray(s.removed) ? s.removed : [],
     activeAt: s.activeAt ?? s.activeWorkout?.startedAt ?? 0,
     profile,
+    // Accounts made before this was fixed were saved with the sample weigh-ins.
+    weights: s.accountId && s.accountId !== DEMO_ID ? withoutSampleWeights(s.weights, !!profile) : s.weights,
     program: oldProgram ? (profile ? buildProgram(profile) : null) : s.program,
   };
 }
@@ -149,6 +151,7 @@ function withoutSamples(s: State): State {
     ...s,
     workouts: s.workouts.filter((w) => !w.id.startsWith('seed-')),
     health: Object.fromEntries(Object.entries(s.health).filter(([, d]) => d.source !== 'sample')),
+    weights: withoutSampleWeights(s.weights, !!s.profile),
     chat: s.chat.length ? s.chat : seedState({ sample: false }).chat,
   };
 }

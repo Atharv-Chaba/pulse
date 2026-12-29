@@ -13,7 +13,9 @@ export default function SummaryScreen() {
   const today = dayKey();
   const eaten = dayTotals(s, today);
   const h = s.health[today];
+  // Health readings use 0 for "no data", so nothing burned means the source didn't share it.
   const burned = h ? h.restingKcal + h.activeKcal : 0;
+  const steps = h?.steps ?? 0;
   const net = eaten.kcal - burned;
   const meals = s.meals.filter((m) => m.date === today);
   const workouts = s.workouts.filter((w) => w.date === today);
@@ -26,11 +28,13 @@ export default function SummaryScreen() {
   const recap = (() => {
     const bits: string[] = [];
     if (eaten.protein >= s.goals.protein * 0.9) bits.push('you hit your protein');
-    if ((h?.steps ?? 0) >= s.goals.steps) bits.push('you reached your step goal');
+    if (steps >= s.goals.steps) bits.push('you reached your step goal');
     if (workouts.length) bits.push(`you trained (${workouts.map((w) => w.name.split(' ·')[0]).join(', ')})`);
     const start = bits.length ? `Good day: ${bits.join(', ')}.` : 'Quiet day.';
     const balance = !h
-      ? ' Connect Apple Health or Health Connect to see calories burned.'
+      ? ' Connect your health data to see calories burned.'
+      : !burned
+        ? ' Your health data has no calories burned for today yet.'
       : meals.length === 0
         ? ' Log your meals to see your energy balance.'
         : net < 0
@@ -40,7 +44,7 @@ export default function SummaryScreen() {
   })();
 
   const stats = [
-    { label: 'Steps', value: fmtNum(h?.steps ?? 0), sub: (h?.steps ?? 0) >= s.goals.steps ? 'Goal reached' : `Goal ${fmtNum(s.goals.steps)}`, good: (h?.steps ?? 0) >= s.goals.steps },
+    { label: 'Steps', value: steps ? fmtNum(steps) : '—', sub: steps >= s.goals.steps ? 'Goal reached' : `Goal ${fmtNum(s.goals.steps)}`, good: steps >= s.goals.steps },
     { label: 'Workout', value: !workouts.length ? 'Rest day' : minutes ? `${minutes} min` : `${sets} sets`, sub: workouts.length ? `${minutes ? `${sets} sets, ` : ''}${fmtNum(workouts.reduce((v, w) => v + workoutVolume(w), 0))} kg` : 'Nothing logged' },
     { label: 'Protein', value: `${eaten.protein} g`, sub: `of ${s.goals.protein} g`, good: eaten.protein >= s.goals.protein * 0.9 },
     { label: 'Water', value: `${(water / 1000).toFixed(2)} L`, sub: `of ${(s.goals.waterMl / 1000).toFixed(2)} L` },
@@ -48,7 +52,7 @@ export default function SummaryScreen() {
 
   function share() {
     Share.share({
-      message: `My day on Pulse: ate ${fmtNum(eaten.kcal)} kcal, burned ${fmtNum(burned)} kcal, ${fmtNum(h?.steps ?? 0)} steps, ${eaten.protein} g protein.`,
+      message: `My day on Pulse: ${[`ate ${fmtNum(eaten.kcal)} kcal`, burned && `burned ${fmtNum(burned)} kcal`, steps && `${fmtNum(steps)} steps`, `${eaten.protein} g protein`].filter(Boolean).join(', ')}.`,
     });
   }
 
@@ -72,10 +76,10 @@ export default function SummaryScreen() {
           <View>
             <T v="small">Energy balance</T>
             <T style={{ fontFamily: fonts.display, fontSize: 38, lineHeight: 42 }}>
-              {net > 0 ? '+' : net < 0 ? '−' : ''}{fmtNum(Math.abs(net))} <T v="small" style={{ fontSize: 15 }}>kcal</T>
+              {burned ? `${net > 0 ? '+' : net < 0 ? '−' : ''}${fmtNum(Math.abs(net))}` : '—'} <T v="small" style={{ fontSize: 15 }}>kcal</T>
             </T>
           </View>
-          {h && <T style={{ color: net <= 0 ? colors.good : colors.carbs, fontFamily: fonts.semibold, fontSize: 13 }}>{net <= 0 ? 'Deficit' : 'Surplus'}</T>}
+          {!!burned && <T style={{ color: net <= 0 ? colors.good : colors.carbs, fontFamily: fonts.semibold, fontSize: 13 }}>{net <= 0 ? 'Deficit' : 'Surplus'}</T>}
         </Row>
         <Row gap={10}>
           <T style={{ width: 56, fontSize: 13, color: colors.textSoft }}>Eaten</T>
@@ -90,9 +94,9 @@ export default function SummaryScreen() {
             <View style={{ width: `${((h?.restingKcal ?? 0) / max) * 100}%`, height: 12, backgroundColor: colors.muted }} />
             <View style={{ width: `${((h?.activeKcal ?? 0) / max) * 100}%`, height: 12, backgroundColor: colors.accent }} />
           </View>
-          <T v="number" style={{ width: 52, textAlign: 'right', fontSize: 14 }}>{fmtNum(burned)}</T>
+          <T v="number" style={{ width: 52, textAlign: 'right', fontSize: 14 }}>{burned ? fmtNum(burned) : '—'}</T>
         </Row>
-        {h && (
+        {h && !!burned && (
           <Row gap={14} style={{ paddingLeft: 66 }}>
             <Row gap={6}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colors.muted }} /><T v="small">Resting {fmtNum(h.restingKcal)}</T></Row>
             <Row gap={6}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colors.accent }} /><T v="small">Active {fmtNum(h.activeKcal)}</T></Row>

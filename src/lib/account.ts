@@ -10,6 +10,8 @@ export type AccountUser = {
   email: string | null;
   name: string;
   hasGoogleHealth: boolean;
+  /** Kinds of Google Health data the person chose not to share. */
+  googleHealthMissing?: ('activity' | 'measurements' | 'sleep')[];
   hasAppleIngest: boolean;
   lastIngestAt: string | null;
 };
@@ -20,9 +22,17 @@ export type AccountUser = {
  */
 export type AccountStatus = 'loading' | 'signed-out' | 'signed-in' | 'offline' | 'local';
 
-type Snapshot = { status: AccountStatus; user: AccountUser | null; syncError: string | null; google: boolean };
+type Snapshot = {
+  status: AccountStatus;
+  user: AccountUser | null;
+  syncError: string | null;
+  /** Signing in with Google is available. */
+  google: boolean;
+  /** Google Health can be connected; separate from signing in with Google. */
+  googleHealth: boolean;
+};
 
-let snap: Snapshot = { status: 'loading', user: null, syncError: null, google: false };
+let snap: Snapshot = { status: 'loading', user: null, syncError: null, google: false, googleHealth: false };
 const listeners = new Set<() => void>();
 function setSnap(patch: Partial<Snapshot>) {
   snap = { ...snap, ...patch };
@@ -189,12 +199,12 @@ export async function bootAccount() {
   if (wantsDemo && !accountId && !profile) return startDemo();
   if (isDemo(getState())) return setSnap({ status: 'local', user: null });
   try {
-    const { user, google } = await api<{ user: AccountUser; google: boolean }>('/api/auth/me');
-    setSnap({ google });
+    const { user, google, googleHealth } = await api<{ user: AccountUser; google: boolean; googleHealth: boolean }>('/api/auth/me');
+    setSnap({ google, googleHealth });
     await signedIn(user);
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
-      setSnap({ google: e.body.google === true });
+      setSnap({ google: e.body.google === true, googleHealth: e.body.googleHealth === true });
       return signedOut();
     }
     // No server (local dev preview), no database yet, or no network: keep using this device's data.
