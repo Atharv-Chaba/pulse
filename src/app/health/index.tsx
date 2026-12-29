@@ -6,19 +6,20 @@ import { Sparkline } from '@/components/charts';
 import { Icon } from '@/components/icon';
 import { ReadinessDial } from '@/components/three/readiness-dial';
 import { Card, IconButton, Row, Screen, Skeleton, T } from '@/components/ui';
-import { activeProvider, useSyncing } from '@/health/sync';
+import { healthProvider, healthProviders, useSyncing } from '@/health/sync';
 import { useAccount } from '@/lib/account';
-import { ago, dayKey } from '@/lib/dates';
+import { ago } from '@/lib/dates';
 import { readiness } from '@/lib/insights';
 import { mean, METRIC_KEYS, MetricKey, METRICS, series } from '@/lib/metrics';
 import { goBack } from '@/lib/nav';
+import { useToday } from '@/lib/today';
 import { useStore } from '@/store';
 import type { State } from '@/store/types';
 import { colors } from '@/theme/tokens';
 
-function MetricTile({ s, metric }: { s: State; metric: MetricKey }) {
+function MetricTile({ s, metric, day }: { s: State; metric: MetricKey; day: string }) {
   const m = METRICS[metric];
-  const points = series(s, metric, 14);
+  const points = series(s, metric, 14, day);
   const today = points.at(-1)!.value;
   const latest = today ?? points.findLast((p) => p.value !== null)?.value ?? null;
   const week = mean(m.cumulative ? points.slice(6, 13) : points.slice(7));
@@ -45,8 +46,9 @@ export default function HealthScreen() {
   const { googleHealth } = useAccount();
   const s = useStore((x) => x);
   const syncing = useSyncing();
-  const ready = readiness(s, dayKey());
-  const waiting = syncing && !s.health[dayKey()];
+  const today = useToday();
+  const ready = readiness(s, today);
+  const waiting = syncing && !s.health[today];
   const link = s.healthLink;
 
   return (
@@ -85,7 +87,7 @@ export default function HealthScreen() {
               <Skeleton width="100%" height={36} />
             </Card>
           ) : (
-            <MetricTile key={k} s={s} metric={k} />
+            <MetricTile key={k} s={s} metric={k} day={today} />
           )
         )}
       </View>
@@ -93,7 +95,7 @@ export default function HealthScreen() {
       <Pressable accessibilityRole="button" onPress={() => router.push('/connect')}>
         <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <T v="strong">{link ? activeProvider().label : 'Connect a health source'}</T>
+            <T v="strong">{link ? (healthProviders[link?.provider ?? ''] ?? healthProvider).label : 'Connect a health source'}</T>
             <T v="small">{link ? (link.error ? 'Last sync failed' : link.lastSync ? `Synced ${ago(link.lastSync)}` : 'Not synced yet') : googleHealth ? 'Fitbit, Pixel, Galaxy or Apple Watch' : 'iPhone or Apple Watch'}</T>
           </View>
           <Icon name="chevron" size={18} color={colors.muted} />

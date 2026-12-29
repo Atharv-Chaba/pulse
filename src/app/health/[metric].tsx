@@ -6,10 +6,11 @@ import { View } from 'react-native';
 import { TrendChart } from '@/components/charts';
 import { Icon } from '@/components/icon';
 import { Card, IconButton, Row, Screen, Segmented, Stat, T } from '@/components/ui';
-import { dayKey, fromKey } from '@/lib/dates';
+import { fromKey } from '@/lib/dates';
 import { isMetric, MetricKey, METRICS, summarize, takeaway } from '@/lib/metrics';
 import { goBack } from '@/lib/nav';
 import { SOURCES } from '@/lib/science';
+import { useToday } from '@/lib/today';
 import { useStore } from '@/store';
 import { colors } from '@/theme/tokens';
 
@@ -25,14 +26,14 @@ export default function MetricScreen() {
 
 function MetricDetail({ metric }: { metric: MetricKey }) {
   const s = useStore((x) => x);
+  const today = useToday();
   const [range, setRange] = useState<Range>('Week');
   const [picked, setPicked] = useState<number | null>(null);
   const m = METRICS[metric];
   const days = RANGES[range];
-  const sum = summarize(s, metric, days);
+  const sum = summarize(s, metric, days, today);
   const goal = m.goal?.(s);
   const point = picked !== null ? sum.points[picked] : null;
-  const today = dayKey();
 
   // Rounded change below what the format can show reads as no change.
   const changeText = sum.change === null ? null : metric === 'sleep' && Math.abs(sum.change) < 59.5 ? `${Math.round(Math.abs(sum.change))} min` : m.format(Math.abs(sum.change));
@@ -102,7 +103,7 @@ function MetricDetail({ metric }: { metric: MetricKey }) {
 
           <Card tone="coach" style={{ gap: 6 }}>
             <T v="strong" style={{ color: colors.good }}>This week</T>
-            <T style={{ color: colors.coachText, lineHeight: 21 }}>{takeaway(s, metric)}</T>
+            <T style={{ color: colors.coachText, lineHeight: 21 }}>{takeaway(s, metric, today)}</T>
           </Card>
 
           <Card style={{ gap: 0, paddingVertical: 4 }}>

@@ -21,8 +21,8 @@ The screenshots show the demo account, which is fictional.
 - **Health:** steps, active energy, sleep, resting heart rate, HRV and weight, each with week, month and three-month trends compared with the period before.
 - **Readiness:** a daily score, half last night's sleep and half HRV against its weekly average.
 - **Train:** a weekly plan built from your goal, schedule and equipment. Each finished set adjusts the next target weight or reps.
-- **Fuel:** calorie and macro targets based on your body and goal, a meal diary and water tracking.
-- **Coach:** type "3 eggs and 2 slices of toast" or "bench 4x8 at 70" and it becomes a log entry. Open questions go to your own Claude.
+- **Fuel:** calorie and macro targets based on your body and goal, a meal diary and water tracking. Any logged meal or workout can be edited, moved to another day or deleted with undo.
+- **Coach:** type "3 eggs and 2 slices of toast" or "bench 4x8 at 70" and it becomes a log entry. Follow-ups like "actually 80 kg" or "that was breakfast" correct it. Open questions go to your own Claude.
 - **Claude connector:** add Pulse to claude.ai and your own Claude plan can turn meal photos into entries, log what you tell it and answer questions about your data. No API key. Food estimates from photos are estimates. [Setup guide](docs/CLAUDE_CONNECTOR.md).
 - **Progress:** weight trend, estimated maxes, a 3D body you can turn that shows weekly sets by muscle, and a review that cites the research behind its advice.
 
@@ -71,6 +71,7 @@ npm run build:web     # production build with offline support
 npx tsc --noEmit      # type check
 npx expo lint         # lint
 npm run test:api      # API tests
+npm run test:app      # Coach parsing, corrections and two-device merge tests
 ```
 
 ## Current limits

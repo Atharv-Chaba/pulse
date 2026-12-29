@@ -81,6 +81,22 @@ async function accounts() {
   ok('apple upload', r.status === 200);
   r = await health.GET(req('/api/health/days?from=2026-12-28&to=2026-12-28', 'GET', null, a));
   ok('apple day read back', JSON.stringify(await r.json()).includes('8123'));
+  const { key: bKey } = await (await health.POST(req('/api/health/key', 'POST', {}, b))).json();
+  const upload = (body) => health.POST(req('/api/health/ingest', 'POST', { date: '2026-12-20', ...body }, { authorization: `Bearer ${bKey}` }));
+  const stored = async () => {
+    const j = await (await health.GET(req('/api/health/days?from=2026-12-20&to=2026-12-20', 'GET', null, b))).json();
+    return { ...j.days[0], kg: j.weights.find((x) => x.date === '2026-12-20')?.kg };
+  };
+  await upload({ steps: 9000, activeKcal: 500, restingKcal: 1700, sleepHours: 7, hrv: 60, restingHr: 52 });
+  await upload({ weightKg: 80.5 });
+  let d = await stored();
+  ok('weight-only upload keeps the rest of the day', d.kg === 80.5 && d.steps === 9000 && d.activeKcal === 500 && d.restingKcal === 1700 && d.sleepMin === 420 && d.hrv === 60 && d.restingHr === 52);
+  await upload({ steps: '9,500', activeKcal: '' });
+  d = await stored();
+  ok('a sent value replaces, an empty one is ignored', d.steps === 9500 && d.activeKcal === 500 && d.kg === 80.5);
+  await upload({ steps: 0, activeKcal: 0, restingKcal: 0 });
+  d = await stored();
+  ok('an explicit zero replaces', d.steps === 0 && d.activeKcal === 0 && d.restingKcal === 0 && d.sleepMin === 420);
   ok('bad apple key refused', (await health.POST(req('/api/health/ingest', 'POST', { steps: 1 }, { authorization: 'Bearer no' }))).status === 401);
   r = await google.GET(req('/api/google/login'));
   ok('google off redirects', r.headers.get('location').includes('error=setup'));

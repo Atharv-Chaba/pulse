@@ -10,7 +10,7 @@ export function CopyRow({ label, value }: { label: string; value: string }) {
   const [result, setResult] = useState('Copy');
   return (
     <Row style={{ paddingLeft: 12, borderRadius: radius.inner, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.lineStrong }}>
-      <T selectable style={{ flex: 1, fontSize: 13, fontFamily: fonts.medium }}>{value}</T>
+      <T selectable style={{ flex: 1, minWidth: 0, paddingVertical: 10, fontSize: 13, fontFamily: fonts.medium }}>{value}</T>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Copy ${label}`}

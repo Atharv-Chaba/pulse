@@ -4,10 +4,11 @@ import { Pressable, View } from 'react-native';
 
 import { WaitingCard } from '@/components/claude';
 import { Icon } from '@/components/icon';
+import { removeWithUndo } from '@/components/undo';
 import { Bar, Card, IconButton, Row, Screen, T } from '@/components/ui';
-import { confirmThen } from '@/lib/confirm';
-import { addDays, dayKey, fmtNum, fromKey } from '@/lib/dates';
+import { addDays, fmtNum, fromKey } from '@/lib/dates';
 import { totals } from '@/lib/foods';
+import { useToday } from '@/lib/today';
 import { actions, dayTotals, useStore } from '@/store';
 import type { Meal, MealSlot } from '@/store/types';
 import { colors, fonts } from '@/theme/tokens';
@@ -17,19 +18,26 @@ const SLOTS: MealSlot[] = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
 /** One segment of the water meter. */
 const CUP = 250;
 
-/** One logged meal inside an opened slot. */
+/** One logged meal inside an opened slot: tap to edit. */
 function MealRow({ meal }: { meal: Meal }) {
   return (
-    <Row gap={12} style={{ paddingLeft: 12, minHeight: 56 }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T style={{ fontFamily: fonts.medium }}>{meal.title}</T>
-        <T v="small">{meal.time}{meal.source === 'claude' ? ' · Added by Claude' : ''}</T>
-      </View>
-      <T v="number" style={{ fontSize: 14 }}>{fmtNum(totals(meal.items).kcal)}</T>
+    <Row gap={4} style={{ paddingLeft: 12 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Remove ${meal.title}`}
-        onPress={() => confirmThen(`Remove ${meal.title}?`, 'Its calories come off this day.', 'Remove', () => actions.removeEntry(meal.id))}
+        accessibilityLabel={`Edit ${meal.title}`}
+        onPress={() => router.push({ pathname: '/log/[id]', params: { id: meal.id } })}
+        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T style={{ fontFamily: fonts.medium }}>{meal.title}</T>
+          <T v="small">{meal.time}{meal.source === 'claude' ? ' · Added by Claude' : ''}</T>
+        </View>
+        <T v="number" style={{ fontSize: 14 }}>{fmtNum(totals(meal.items).kcal)}</T>
+        <T v="strong" style={{ color: colors.accent, fontSize: 13 }}>Edit</T>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Delete ${meal.title}`}
+        onPress={() => removeWithUndo(meal)}
         style={{ width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="trash" size={18} color={colors.muted} />
       </Pressable>
@@ -39,8 +47,10 @@ function MealRow({ meal }: { meal: Meal }) {
 
 export default function FuelScreen() {
   const s = useStore((x) => x);
-  const today = dayKey();
-  const [day, setDay] = useState(today);
+  const today = useToday();
+  // Only a past day is remembered; otherwise the screen moves to the new day at midnight.
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked ?? today;
   const [open, setOpen] = useState<MealSlot | null>(null);
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const t = dayTotals(s, day);
@@ -81,7 +91,7 @@ export default function FuelScreen() {
               key={d}
               accessibilityRole="tab"
               aria-selected={sel}
-              onPress={() => { setDay(d); setOpen(null); }}
+              onPress={() => { setPicked(d === today ? null : d); setOpen(null); }}
               style={{ flex: 1, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: sel ? colors.accentFill : colors.surface, borderWidth: sel ? 0 : 1, borderColor: colors.line }}>
               <T style={{ fontSize: 11, color: sel ? colors.onAccent : colors.muted }}>{date.toLocaleDateString(undefined, { weekday: 'narrow' })}</T>
               <T v="number" style={{ color: sel ? colors.onAccent : colors.textSoft }}>{date.getDate()}</T>
@@ -100,9 +110,10 @@ export default function FuelScreen() {
               {fmtNum(Math.abs(s.goals.kcal - t.kcal))} <T v="small" style={{ fontSize: 16 }}>kcal</T>
             </T>
           </View>
-          <View style={{ alignItems: 'flex-end', gap: 2 }}>
-            <T v="small">Goal {fmtNum(s.goals.kcal)} · Eaten {fmtNum(t.kcal)}</T>
-            {!!burned && <T v="small">Active burn {fmtNum(burned)} (not added)</T>}
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="small" style={{ textAlign: 'right' }}>Goal {fmtNum(s.goals.kcal)}</T>
+            <T v="small" style={{ textAlign: 'right' }}>Eaten {fmtNum(t.kcal)}</T>
+            {!!burned && <T v="small" style={{ textAlign: 'right' }}>Active burn {fmtNum(burned)} (not added)</T>}
           </View>
         </Row>
         {macros.map((m) => (

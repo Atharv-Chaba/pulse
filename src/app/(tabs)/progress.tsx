@@ -5,12 +5,13 @@ import { TrendChart } from '@/components/charts';
 import { MuscleCard } from '@/components/three/muscle-card';
 import { Card, Row, Screen, Segmented, T } from '@/components/ui';
 import { analyzeProgress } from '@/lib/analysis';
-import { addDays, dayKey, fmtMinutes, fromKey } from '@/lib/dates';
+import { addDays, fmtMinutes, fromKey } from '@/lib/dates';
 import { exerciseByName } from '@/lib/exercises';
 import { mean, METRICS, series } from '@/lib/metrics';
 import { muscleLoad } from '@/lib/muscles';
 import { strengthTrend } from '@/lib/progression';
 import { SOURCES } from '@/lib/science';
+import { useToday } from '@/lib/today';
 import { useStore, workoutVolume } from '@/store';
 import type { State } from '@/store/types';
 import { colors, fonts } from '@/theme/tokens';
@@ -35,14 +36,14 @@ export default function ProgressScreen() {
   const s = useStore((x) => x);
   const [range, setRange] = useState<Range>('3M');
   const [picked, setPicked] = useState<number | null>(null);
-  const today = dayKey();
+  const today = useToday();
 
   // Weight: only as many days as there are weigh-ins to show, so a long range isn't mostly empty.
   const first = s.weights[0]?.date;
-  const all = series(s, 'weight', RANGES[range]);
+  const all = series(s, 'weight', RANGES[range], today);
   const points = first ? all.slice(Math.max(0, all.findIndex((p) => p.date >= first))) : all;
   const recorded = points.filter((p) => p.value !== null);
-  const average = mean(series(s, 'weight', 7)) ?? recorded.at(-1)?.value ?? null;
+  const average = mean(series(s, 'weight', 7, today)) ?? recorded.at(-1)?.value ?? null;
   // Averages at both ends keep one salty dinner from deciding the headline.
   const span = Math.min(7, Math.max(1, Math.floor(points.length / 3)));
   const change = recorded.length > 1 ? (mean(points.slice(-span)) ?? 0) - (mean(points.slice(0, span)) ?? 0) : 0;
@@ -53,7 +54,7 @@ export default function ProgressScreen() {
   const thisWeek = s.workouts.filter((w) => w.date > weekAgo);
   const volume = thisWeek.reduce((v, w) => v + workoutVolume(w), 0);
   const lift = mainLift(s, addDays(today, -LIFT_WEEKS * 7));
-  const sleep = mean(series(s, 'sleep', 7));
+  const sleep = mean(series(s, 'sleep', 7, today));
   let streak = 0;
   for (let i = 0; i < 365; i++) {
     const d = addDays(today, -i);
@@ -70,7 +71,7 @@ export default function ProgressScreen() {
     { label: 'Average sleep', value: sleep ? fmtMinutes(Math.round(sleep)) : '—', sub: 'Last 7 nights' },
     { label: 'Logging streak', value: `${streak} day${streak === 1 ? '' : 's'}`, sub: 'Meals or workouts' },
   ];
-  const insights = analyzeProgress(s);
+  const insights = analyzeProgress(s, today);
 
   return (
     <Screen>

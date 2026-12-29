@@ -5,12 +5,13 @@ import { WaitingRow } from '@/components/claude';
 import { Icon } from '@/components/icon';
 import { ReadinessDial } from '@/components/three/readiness-dial';
 import { Button, Card, IconButton, Ring, Row, Screen, Skeleton, Stat, T } from '@/components/ui';
-import { healthProvider, useSyncing } from '@/health/sync';
+import { healthProvider, healthProviders, useSyncing } from '@/health/sync';
 import { useAccount } from '@/lib/account';
-import { ago, clock, dayKey, fmtMinutes, fmtNum, greeting, longDate } from '@/lib/dates';
+import { ago, clock, fmtMinutes, fmtNum, longDate } from '@/lib/dates';
 import { totals } from '@/lib/foods';
 import { dailyNudge, readiness } from '@/lib/insights';
 import type { MetricKey } from '@/lib/metrics';
+import { useGreeting, useToday } from '@/lib/today';
 import { actions, dayTotals, doneSets, isDemo, previousSetsFor, upNext, useStore } from '@/store';
 import { colors, fonts, radius } from '@/theme/tokens';
 
@@ -20,12 +21,14 @@ const HERO_HEIGHT = 364;
 const NATIVE_HEALTH = Platform.OS === 'android' ? 'Health Connect' : 'Apple Health';
 
 export default function TodayScreen() {
-  const today = dayKey();
+  const today = useToday();
+  const hello = useGreeting();
   const s = useStore((x) => x);
   const demo = isDemo(s);
   const syncing = useSyncing();
   const { googleHealth } = useAccount();
   const healthName = Platform.OS === 'web' && googleHealth ? 'Google Health' : NATIVE_HEALTH;
+  const provider = healthProviders[s.healthLink?.provider ?? ''] ?? healthProvider;
   const eaten = dayTotals(s, today);
   const ready = readiness(s, today);
   const health = s.health[today];
@@ -55,14 +58,13 @@ export default function TodayScreen() {
       .filter((w) => w.date === today && w.finishedAt)
       .map((w) => ({ id: w.id, title: w.name, sub: `Workout, ${clock(new Date(w.finishedAt!))}`, value: `${doneSets(w)} sets`, at: clock(new Date(w.finishedAt!)) })),
   ]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 4);
+    .sort((a, b) => b.at.localeCompare(a.at));
 
   const source = isSample
     ? 'Sample data'
     : s.healthLink?.lastSync
-      ? `${healthProvider.label} · synced ${ago(s.healthLink.lastSync)}`
-      : healthProvider.label;
+      ? `${provider.label} · synced ${ago(s.healthLink.lastSync)}`
+      : provider.label;
 
   const planMeta = active
     ? `${doneSets(active)} of ${active.exercises.reduce((n, e) => n + e.sets.length, 0)} sets done`
@@ -74,8 +76,8 @@ export default function TodayScreen() {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ gap: 2, flex: 1 }}>
             <T v="small" style={{ fontSize: 13, fontFamily: fonts.medium }}>{longDate(today)}</T>
-            <T v="title" numberOfLines={1} style={{ fontSize: 24 }}>
-              Good {greeting().toLowerCase()}
+            <T v="title" numberOfLines={2} style={{ fontSize: 24 }}>
+              Good {hello.toLowerCase()}
               {s.profileName ? `, ${s.profileName}` : ''}
             </T>
           </View>
@@ -115,7 +117,7 @@ export default function TodayScreen() {
           <Card style={{ alignItems: 'center', gap: 14, height: HERO_HEIGHT }}>
             <Skeleton width={DIAL} height={DIAL} round />
             <Skeleton width={190} height={24} />
-            <T v="small">Syncing {healthProvider.label}…</T>
+            <T v="small">Syncing {provider.label}…</T>
           </Card>
         ) : (
           (ready || s.healthLink) && (
@@ -191,15 +193,22 @@ export default function TodayScreen() {
         </Card>
 
         {recent.length > 0 && (
-          <Card style={{ gap: 0, paddingVertical: 4 }}>
+          <Card style={{ gap: 0, paddingBottom: 4 }}>
+            <T v="h2" style={{ paddingBottom: 6 }}>Logged today</T>
             {recent.map((x, i) => (
-              <Row key={x.id} gap={12} style={{ minHeight: 56, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
+              <Pressable
+                key={x.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${x.title}, ${x.sub}, ${x.value}`}
+                onPress={() => router.push({ pathname: '/log/[id]', params: { id: x.id } })}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <T v="strong" numberOfLines={1}>{x.title}</T>
                   <T v="small">{x.sub}</T>
                 </View>
                 <T v="number" style={{ fontSize: 14 }}>{x.value}</T>
-              </Row>
+                <Icon name="chevron" size={18} color={colors.muted} />
+              </Pressable>
             ))}
           </Card>
         )}

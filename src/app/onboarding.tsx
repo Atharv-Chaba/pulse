@@ -1,8 +1,8 @@
 // Setup wizard after sign-up (and "Edit answers" from Profile): health source, body,
 // goal, history, training style and equipment, then the personalised plan.
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { Choice, Field, MultiChoice, NumberInput, opts, TextField } from '@/components/form';
@@ -25,7 +25,9 @@ import {
   STYLE_LABEL,
   Style,
 } from '@/lib/profile';
+import { healthyKg } from '@/lib/science';
 import { actions, getState, useStore } from '@/store';
+import { readSaved, writeSaved } from '@/store/persist';
 import { colors, fonts, radius } from '@/theme/tokens';
 
 type Step = 'health' | 'about' | 'goal' | 'history' | 'training' | 'review';
@@ -61,22 +63,62 @@ function Section({ children }: { children: ReactNode }) {
   return <Card style={{ gap: 18 }}>{children}</Card>;
 }
 
+// Each step is its own page, so the phone's back button goes back one step. The answers are
+// kept on the device between steps, reloads and the trip to Google.
+const DRAFT = 'pulse-setup';
+type Draft = { accountId: string | null; editing: boolean; p: Profile; wantsApple: boolean };
+function readDraft(editing: boolean): Draft | null {
+  try {
+    const d = JSON.parse(readSaved(DRAFT) ?? '') as Draft;
+    return d.accountId === getState().accountId && d.editing === editing && d.p ? d : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function OnboardingScreen() {
-  const params = useLocalSearchParams<{ edit?: string; google?: string; reason?: string }>();
+  const params = useLocalSearchParams<{ step?: Step; edit?: string; google?: string; reason?: string }>();
   const editing = params.edit === '1';
   const account = useAccount();
   const link = useStore((s) => s.healthLink);
-  const [step, setStep] = useState<Step>(editing || params.google === 'connected' ? 'about' : 'health');
-  const [wantsApple, setWantsApple] = useState(link?.provider === 'applehealth');
+  const [firstStep] = useState<Step>(editing || params.google === 'connected' ? 'about' : 'health');
+  const step = params.step && STEPS.includes(params.step) ? params.step : firstStep;
+  // Editing starts from the saved profile; its draft only carries answers from step to step.
+  const [draft] = useState(() => (editing && !params.step ? null : readDraft(editing)));
+  const [wantsApple, setWantsApple] = useState(draft?.wantsApple ?? link?.provider === 'applehealth');
+  const hasProfile = useStore((s) => !!s.profile);
   const [googleSetup, setGoogleSetup] = useState<GoogleSource | null>(null);
   const [connecting, setConnecting] = useState(params.google === 'connected');
   const [healthError, setHealthError] = useState<string | null>(params.google === 'error' ? (GOOGLE_ERRORS[params.reason ?? ''] ?? GOOGLE_ERRORS.server) : null);
   const [p, setP] = useState<Profile>(() => {
+    if (draft) return draft.p;
     const s = getState();
     const latest = s.weights.at(-1)?.kg;
-    return s.profile ?? { ...DEFAULT_PROFILE, name: s.profileName || account.user?.name || '', weightKg: latest ?? DEFAULT_PROFILE.weightKg };
+    return s.profile ? { ...s.profile, weightKg: latest ?? s.profile.weightKg } : { ...DEFAULT_PROFILE, name: s.profileName || account.user?.name || '', weightKg: latest ?? DEFAULT_PROFILE.weightKg };
   });
   const up = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((x) => ({ ...x, [k]: v }));
+
+  const [mounted, setMounted] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      // Coming back to this step: pick up answers changed on a later one.
+      const saved = mounted ? readDraft(editing) : null;
+      if (saved) setP(saved.p);
+      setMounted(true);
+    }, [mounted, editing])
+  );
+  useEffect(() => {
+    writeSaved(DRAFT, JSON.stringify({ accountId: getState().accountId, editing, p, wantsApple } satisfies Draft));
+  }, [editing, p, wantsApple]);
+  function go(to: Step, apple = wantsApple) {
+    // The next step reads this as it opens, before the effect above runs again.
+    writeSaved(DRAFT, JSON.stringify({ accountId: getState().accountId, editing, p, wantsApple: apple } satisfies Draft));
+    router.push({ pathname: '/onboarding', params: { step: to, ...(editing ? { edit: '1' } : null) } });
+  }
+  function back() {
+    if (params.step && router.canGoBack()) router.back();
+    else router.replace({ pathname: '/onboarding', params: { step: STEPS[i - 1], ...(editing ? { edit: '1' } : null) } });
+  }
 
   // Back from Google consent: mark connected and pull the first data.
   useEffect(() => {
@@ -92,20 +134,27 @@ export default function OnboardingScreen() {
 
   const i = STEPS.indexOf(step);
   const visible = editing ? STEPS.slice(1) : STEPS;
-  const aboutValid = p.age >= 13 && p.age <= 100 && p.heightCm >= 120 && p.heightCm <= 230 && p.weightKg >= 35 && p.weightKg <= 300;
+  const lowGoal = !!p.targetKg && p.heightCm >= 120 && p.targetKg < healthyKg(p.heightCm);
+  const aboutValid = p.age >= 13 && p.age <= 100 && p.heightCm >= 120 && p.heightCm <= 230 && p.weightKg >= 35 && p.weightKg <= 300 && !lowGoal && (p.targetKg ?? 0) <= 300;
   const canContinue = step === 'about' ? aboutValid : step === 'training' ? p.styles.length > 0 : true;
   const needsEquipment = p.styles.some((s) => s !== 'yoga');
 
   function next() {
     if (step === 'review') return finish();
-    setStep(STEPS[i + 1]);
+    go(STEPS[i + 1]);
   }
 
   function finish() {
+    writeSaved(DRAFT, '');
     actions.saveProfile(p);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace(wantsApple && link?.provider !== 'applehealth' ? '/connect?setup=apple' : '/');
+    if (router.canDismiss()) router.dismissAll();
+    router.replace(after);
   }
+
+  const after = wantsApple && link?.provider !== 'applehealth' ? '/connect?setup=apple' : '/';
+  // Set up already, here or on another device: these steps would only replace that plan.
+  if (hasProfile && !editing) return <Redirect href={after} />;
 
   function setStyles(styles: Style[]) {
     const addedGym = styles.includes('gym') && !p.styles.includes('gym');
@@ -145,7 +194,7 @@ export default function OnboardingScreen() {
                     detail="Fitbit and Pixel Watch, with your Google account"
                     selected={link?.provider === 'googlehealth'}
                     badge={link?.provider === 'googlehealth' ? 'Connected' : undefined}
-                    onPress={() => (link?.provider === 'googlehealth' ? setStep('about') : setGoogleSetup('google'))}
+                    onPress={() => (link?.provider === 'googlehealth' ? go('about') : setGoogleSetup('google'))}
                   />
                   {link?.provider !== 'googlehealth' && (
                     <SourceOption icon="pulse" title="Samsung Health" detail="Galaxy Watch, through the Google Health app on Android" onPress={() => setGoogleSetup('samsung')} />
@@ -160,11 +209,11 @@ export default function OnboardingScreen() {
                 badge={link?.provider === 'applehealth' ? 'Connected' : wantsApple ? 'Selected' : undefined}
                 onPress={() => {
                   setWantsApple(true);
-                  setStep('about');
+                  go('about', true);
                 }}
               />
               {healthError && <T style={{ color: colors.carbs }}>{healthError}</T>}
-              <Button title="Skip for now" kind="ghost" onPress={() => setStep('about')} />
+              <Button title="Skip for now" kind="ghost" onPress={() => go('about')} />
               {account.status === 'local' && (
                 <Button
                   title="Try it with sample data"
@@ -196,6 +245,7 @@ export default function OnboardingScreen() {
             <View style={{ flex: 1 }}><Field label="Weight"><NumberInput label="Current weight" value={p.weightKg} unit="kg" onChange={(n) => up('weightKg', n ?? 0)} /></Field></View>
             <View style={{ flex: 1 }}><Field label="Goal weight"><NumberInput label="Goal weight" value={p.targetKg} unit="kg" placeholder="optional" onChange={(n) => up('targetKg', n)} /></Field></View>
           </Row>
+          {lowGoal && <T accessibilityRole="alert" style={{ color: colors.carbs, lineHeight: 20 }}>For your height, a healthy goal weight is {healthyKg(p.heightCm)} kg or more.</T>}
           <Field label="Tape measurements (optional)" hint="Measure at the navel for waist, below the Adam’s apple for neck, widest point for hips. These give a much better body-fat estimate than BMI.">
             <Row gap={8}>
               <View style={{ flex: 1 }}><NumberInput label="Waist" value={p.waistCm} unit="waist" onChange={(n) => up('waistCm', n)} /></View>
@@ -260,13 +310,13 @@ export default function OnboardingScreen() {
       {step === 'review' && <PlanReview profile={p} />}
 
       <Row gap={10}>
-        {visible.indexOf(step) > 0 && <Button title="Back" kind="ghost" onPress={() => setStep(STEPS[i - 1])} style={{ flex: 1 }} />}
+        {visible.indexOf(step) > 0 && <Button title="Back" kind="ghost" onPress={back} style={{ flex: 1 }} />}
         {step !== 'health' && (
           <Button title={step === 'review' ? (editing ? 'Save my plan' : 'Start my plan') : 'Continue'} onPress={next} disabled={!canContinue} style={{ flex: 2 }} />
         )}
       </Row>
       {editing && (
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ alignSelf: 'center', padding: 8 }}>
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/profile')} style={{ alignSelf: 'center', padding: 8 }}>
           <T style={{ color: colors.textSoft }}>Cancel</T>
         </Pressable>
       )}

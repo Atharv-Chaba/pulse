@@ -1,7 +1,7 @@
 // App state: a tiny external store persisted on the device (SQLite on phones, localStorage on web).
 import { useSyncExternalStore } from 'react';
 
-import { addDays, dayKey, uid } from '@/lib/dates';
+import { addDays, dayKey, fromKey, uid } from '@/lib/dates';
 import { totals } from '@/lib/foods';
 import { buildProgram, computeTargets } from '@/lib/plan';
 import { Profile, upgradeProfile } from '@/lib/profile';
@@ -9,7 +9,7 @@ import { DEMO_ID, demoState } from './demo';
 import { readSaved, writeSaved } from './persist';
 import { seedState, withoutSampleWeights } from './seed';
 import { nextTemplate, templateExercises } from './templates';
-import type { ChatMessage, DayHealth, HealthLink, Meal, State, Workout, WorkoutExercise } from './types';
+import type { ChatCard, ChatMessage, DayHealth, HealthLink, Meal, State, Workout, WorkoutExercise } from './types';
 
 const KEY = 'pulse-state-v1';
 
@@ -79,17 +79,106 @@ export function onLocalChange(fn: () => void) {
 
 // ---- Merging with the server copy ----------------------------------------------------
 
-function unionById<T extends { id: string }>(a: T[], b: T[]) {
+/** Both lists, one entry per id: the later edit wins, otherwise `b`. */
+function unionById<T extends { id: string; editedAt?: number }>(a: T[], b: T[]) {
   const map = new Map(a.map((x) => [x.id, x]));
-  for (const x of b) map.set(x.id, x);
+  for (const x of b) if ((x.editedAt ?? 0) >= (map.get(x.id)?.editedAt ?? 0)) map.set(x.id, x);
   return [...map.values()];
+}
+
+const setIds = (w: Workout) => w.exercises.flatMap((e) => e.sets.map((x) => x.id));
+
+/**
+ * One day's Coach log from two devices: the later edit decides the sets both have, and sets
+ * only one of them has are kept unless they were edited out. If the log was moved to another day
+ * meanwhile, those stay on the day they were told, as a log of their own.
+ */
+function mergeLog(a: Workout, b: Workout): Workout[] {
+  const [other, later] = (a.editedAt ?? 0) > (b.editedAt ?? 0) ? [b, a] : [a, b];
+  // Logs from before sets had ids can't be told apart, so the later copy stands.
+  if ([...setIds(a), ...setIds(b)].includes(undefined)) return [later];
+  const droppedSets = [...new Set([...(a.droppedSets ?? []), ...(b.droppedSets ?? [])])];
+  const skip = new Set<string | undefined>([...droppedSets, ...setIds(later)]);
+  const exercises = later.exercises.map((e) => ({ ...e, sets: e.sets.filter((x) => !droppedSets.includes(x.id!)) }));
+  const own: WorkoutExercise[] = [];
+  for (const e of other.exercises) {
+    const sets = e.sets.filter((x) => !skip.has(x.id));
+    if (!sets.length) continue;
+    if (other.date !== later.date) {
+      own.push({ ...e, sets });
+      continue;
+    }
+    const same = exercises.find((x) => x.name === e.name);
+    if (same) same.sets.push(...sets);
+    else exercises.push({ ...e, sets });
+  }
+  const finishedAt = other.date === later.date ? Math.max(a.finishedAt ?? 0, b.finishedAt ?? 0) : later.finishedAt;
+  const merged = { ...later, droppedSets, exercises: exercises.filter((e) => e.sets.length), finishedAt };
+  // The same id on every device, so later syncs find the same log.
+  return own.length ? [merged, { ...other, id: `${other.id}~${other.date}`, editedAt: undefined, droppedSets: [], exercises: own }] : [merged];
+}
+
+function mergeWorkouts(older: Workout[], newer: Workout[]) {
+  return unionById(older, newer).flatMap((w) => {
+    const a = older.find((x) => x.id === w.id);
+    const b = newer.find((x) => x.id === w.id);
+    return a && b && a !== b && w.source === 'log' ? mergeLog(a, b) : [w];
+  });
+}
+
+/** Chat from two copies. A card saved on either is saved, so it can't be saved twice. */
+function mergeChat(older: ChatMessage[], newer: ChatMessage[]) {
+  const was = new Map(older.map((m) => [m.id, m]));
+  return unionById(older, newer).map((m) => {
+    const o = was.get(m.id);
+    return m.card && !m.card.saved && o?.card?.saved ? o : m;
+  });
+}
+
+/**
+ * Takes out deleted workouts. A deleted Coach log keeps any sets added on a device that hadn't
+ * heard of the delete, under a new id that every device works out the same way. A set that ended
+ * up in two logs, because its card was saved on two devices, stays in one.
+ */
+function withoutDeleted(workouts: Workout[], gone: Set<string>): Workout[] {
+  const seen = new Set<string>();
+  const kept = workouts.flatMap((w) => {
+    if (w.source !== 'log' || w.by) return gone.has(w.id) ? [] : [w];
+    let { id } = w;
+    while (gone.has(id)) id += '+';
+    const exercises = w.exercises
+      .map((e) => ({
+        ...e,
+        sets: e.sets.filter((x) => {
+          if (!x.id) return id === w.id;
+          if (seen.has(x.id) || (id !== w.id && gone.has(x.id))) return false;
+          seen.add(x.id);
+          return true;
+        }),
+      }))
+      .filter((e) => e.sets.length);
+    if (!exercises.length) return [];
+    return id === w.id && exercises.length === w.exercises.length && exercises.every((e, i) => e.sets.length === w.exercises[i].sets.length) ? [w] : [{ ...w, id, exercises }];
+  });
+  // Sets rescued from a device that syncs again later join the ones rescued before.
+  const byId = new Map<string, Workout>();
+  for (const w of kept) {
+    const first = byId.get(w.id);
+    if (!first) byId.set(w.id, w);
+    else {
+      const names = [...new Set([...first.exercises, ...w.exercises].map((e) => e.name))];
+      const sets = (from: Workout, name: string) => from.exercises.filter((e) => e.name === name).flatMap((e) => e.sets);
+      byId.set(w.id, { ...first, exercises: names.map((name) => ({ ...[...first.exercises, ...w.exercises].find((e) => e.name === name)!, sets: [...sets(first, name), ...sets(w, name)] })) });
+    }
+  }
+  return [...byId.values()];
 }
 
 /** What the server held at the last sync: shows which side changed a day's water or weight. */
 type SyncBase = Pick<State, 'waterMl' | 'weights'>;
 let syncBase: SyncBase | null = null;
 
-const MAX_REMOVED = 500;
+const MAX_REMOVED = 2000;
 const byDate = (ws: State['weights']) => Object.fromEntries(ws.map((w) => [w.date, w.kg]));
 
 type ByDate = Record<string, number>;
@@ -117,7 +206,7 @@ export function mergeStates(localCopy: State, remoteCopy: State, base?: SyncBase
   const older = newer === remote ? local : remote;
   const removed = [...new Set([...older.removed, ...newer.removed])].slice(-MAX_REMOVED);
   const gone = new Set(removed);
-  const workouts = unionById(older.workouts, newer.workouts).filter((w) => !gone.has(w.id));
+  const workouts = withoutDeleted(mergeWorkouts(older.workouts, newer.workouts), gone);
 
   // A workout in progress follows its own clock, so other edits elsewhere can't end it.
   const activeFrom = (older.activeAt ?? 0) > (newer.activeAt ?? 0) ? older : newer;
@@ -126,18 +215,27 @@ export function mergeStates(localCopy: State, remoteCopy: State, base?: SyncBase
   // Health days come from the copy that read them last.
   const synced = (s: State) => s.healthLink?.lastSync ?? 0;
   const healthFrom = synced(older) > synced(newer) ? older : newer;
+  // Answers and targets come from the copy that changed them last, whatever else it did since.
+  const planFrom = (older.profileAt ?? 0) > (newer.profileAt ?? 0) || (older.profile && !newer.profile) ? older : newer;
+  const linkFrom = (older.linkAt ?? 0) > (newer.linkAt ?? 0) ? older : newer;
   const sameLink = older.healthLink && newer.healthLink && older.healthLink.provider === newer.healthLink.provider;
 
   const weights = mergeDates(byDate(local.weights), byDate(remote.weights), newer === remote, base ? byDate(base.weights) : undefined);
   return {
     ...newer,
+    profile: planFrom.profile,
+    profileName: planFrom.profileName,
+    program: planFrom.program,
+    goals: planFrom.goals,
+    profileAt: planFrom.profileAt,
+    linkAt: linkFrom.linkAt,
     meals: unionById(older.meals, newer.meals).filter((m) => !gone.has(m.id)),
     workouts,
     removed,
     activeWorkout: active && (gone.has(active.id) || workouts.some((w) => w.id === active.id)) ? null : active,
     activeAt: activeFrom.activeAt,
-    chat: unionById(older.chat, newer.chat).slice(-200),
-    healthLink: sameLink ? healthFrom.healthLink : newer.healthLink,
+    chat: mergeChat(older.chat, newer.chat).slice(-200),
+    healthLink: sameLink ? healthFrom.healthLink : linkFrom.healthLink,
     health: { ...older.health, ...newer.health, ...healthFrom.health },
     waterMl: mergeDates(local.waterMl, remote.waterMl, newer === remote, base?.waterMl),
     weights: Object.entries(weights).map(([date, kg]) => ({ date, kg })).sort((a, b) => a.date.localeCompare(b.date)),
@@ -227,17 +325,76 @@ export function upNext(s: State) {
 }
 
 export function previousSetsFor(s: State, exercise: string) {
-  const w = [...s.workouts]
-    .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
-    .find((x) => x.exercises.some((e) => e.name === exercise));
-  return w?.exercises.find((e) => e.name === exercise)?.sets ?? [];
+  const done = (w: Workout) => w.exercises.find((e) => e.name === exercise)?.sets.filter((x) => x.done) ?? [];
+  const w = [...s.workouts].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).find((x) => done(x).length);
+  return w ? done(w) : [];
+}
+
+/** Gives every set its own id; a set copied from another gets a new one. */
+function withSetIds(exercises: WorkoutExercise[]): WorkoutExercise[] {
+  const seen = new Set<string>();
+  return exercises.map((e) => ({
+    ...e,
+    sets: e.sets.map((x) => {
+      const id = x.id && !seen.has(x.id) ? x.id : uid();
+      seen.add(id);
+      return { ...x, id };
+    }),
+  }));
+}
+
+/** An edited Coach log, noting which sets the edit took out. */
+function editedLog(was: Workout | undefined, now: Workout): Workout {
+  const left = new Set(setIds(now));
+  const gone = was ? setIds(was).filter((id): id is string => !!id && !left.has(id)) : [];
+  return { ...now, editedAt: Date.now(), droppedSets: [...(was?.droppedSets ?? []), ...gone] };
+}
+
+/** The saved workout a Coach card went into; cards from before they kept its id are matched by day. */
+export function workoutOf(s: State, card: Workout) {
+  return s.workouts.find((w) => w.id === card.id) ?? s.workouts.find((w) => w.date === card.date && w.source === 'log' && !w.by);
+}
+
+/** Brings the Coach cards behind an edited workout up to date. An exercise told in two messages can't be split, so those stay. */
+function syncWorkoutCards(s: State, edited: Workout): ChatMessage[] {
+  const mine = (c?: ChatCard) => c?.kind === 'workout' && c.saved && workoutOf(s, c.workout)?.id === edited.id;
+  const told = s.chat.flatMap((m) => (mine(m.card) && m.card?.kind === 'workout' ? m.card.workout.exercises.map((e) => e.name) : []));
+  return s.chat.map((m) => {
+    if (!mine(m.card) || m.card?.kind !== 'workout') return m;
+    const exercises = m.card.workout.exercises.flatMap((e) =>
+      told.filter((n) => n === e.name).length > 1 ? [e] : edited.exercises.filter((x) => x.name === e.name)
+    );
+    return { ...m, editedAt: edited.editedAt, card: { ...m.card, workout: { ...m.card.workout, id: edited.id, date: edited.date, exercises } } };
+  });
+}
+
+/** Takes one logged group of sets out of a day's exercises and puts another in its place. */
+function swapSets(day: WorkoutExercise[], out: WorkoutExercise[], into: WorkoutExercise[]): WorkoutExercise[] | null {
+  const next = day.map((e) => ({ ...e, sets: [...e.sets] }));
+  const key = (sets: WorkoutExercise['sets']) => sets.map((x) => `${x.kg}x${x.reps}`).join();
+  for (const e of out) {
+    const at = next.find((x) => x.name === e.name);
+    const n = e.sets.length;
+    let from = (at?.sets.length ?? 0) - n;
+    while (at && from >= 0 && key(at.sets.slice(from, from + n)) !== key(e.sets)) from--;
+    if (!at || from < 0) return null;
+    const replacement = into.find((x) => x.name === e.name);
+    at.sets.splice(from, n, ...(replacement?.sets ?? []));
+  }
+  for (const e of into) {
+    if (out.some((x) => x.name === e.name)) continue;
+    const at = next.find((x) => x.name === e.name);
+    if (at) at.sets.push(...e.sets);
+    else next.push({ ...e, sets: [...e.sets] });
+  }
+  return next.filter((e) => e.sets.length);
 }
 
 // ---- Actions ------------------------------------------------------------------
 
 export const actions = {
   addMeal(meal: Meal) {
-    set((s) => ({ meals: [...s.meals, meal] }));
+    set((s) => ({ meals: [...s.meals.filter((m) => m.id !== meal.id), meal] }));
   },
 
   addWorkout(w: Workout) {
@@ -246,11 +403,41 @@ export const actions = {
 
   /** Deletes a logged meal or finished workout, on every device. */
   removeEntry(id: string) {
+    set((s) => {
+      const w = s.workouts.find((x) => x.id === id);
+      // For a Coach log, also which sets went: another device may have added more to it.
+      const ids = [id, ...(w?.source === 'log' ? setIds(w).filter((x): x is string => !!x) : [])];
+      return {
+        meals: s.meals.filter((m) => m.id !== id),
+        workouts: s.workouts.filter((x) => x.id !== id),
+        removed: [...s.removed.filter((x) => !ids.includes(x)), ...ids].slice(-MAX_REMOVED),
+      };
+    });
+  },
+
+  /** Saves an edited meal or workout, putting it back if it was deleted meanwhile. */
+  updateEntry(entry: Meal | Workout) {
+    const edited = { ...entry, editedAt: Date.now() };
+    if (!state.meals.some((m) => m.id === entry.id) && !state.workouts.some((w) => w.id === entry.id)) return actions.restoreEntry(edited);
+    if ('slot' in edited) return set((s) => ({ meals: s.meals.map((m) => (m.id === edited.id ? edited : m)) }));
+    const workout = edited.source === 'log' ? editedLog(state.workouts.find((w) => w.id === entry.id), { ...edited, exercises: withSetIds(edited.exercises) }) : edited;
     set((s) => ({
-      meals: s.meals.filter((m) => m.id !== id),
-      workouts: s.workouts.filter((w) => w.id !== id),
-      removed: [...s.removed.filter((x) => x !== id), id].slice(-MAX_REMOVED),
+      workouts: s.workouts.map((w) => (w.id === workout.id ? workout : w)),
+      chat: workout.source === 'log' ? syncWorkoutCards(s, workout) : s.chat,
     }));
+  },
+
+  /** Undoes a delete. It gets a new id, because other devices were told to drop the old one. */
+  restoreEntry(entry: Meal | Workout) {
+    const back = { ...entry, id: uid() };
+    set((s) => {
+      const chat = s.chat.map((m): ChatMessage => {
+        if (m.card?.kind === 'meal' && 'slot' in back && m.card.meal.id === entry.id) return { ...m, card: { ...m.card, meal: back } };
+        if (m.card?.kind === 'workout' && !('slot' in back) && m.card.workout.id === entry.id) return { ...m, card: { ...m.card, workout: { ...m.card.workout, id: back.id } } };
+        return m;
+      });
+      return 'slot' in back ? { chat, meals: [...s.meals, back] } : { chat, workouts: [...s.workouts, back] };
+    });
   },
 
   addWater(ml: number, date = dayKey()) {
@@ -258,7 +445,8 @@ export const actions = {
   },
 
   setHealthLink(link: HealthLink | null, opts: { background?: boolean } = {}) {
-    set({ healthLink: link }, opts);
+    const changed = link?.connectedAt !== state.healthLink?.connectedAt;
+    set({ healthLink: link, ...(changed ? { linkAt: Date.now() } : null) }, opts);
   },
 
   /** Merges synced health days and weigh-ins. The first real sync drops the sample history. */
@@ -286,39 +474,80 @@ export const actions = {
   },
 
   /**
-   * Adds sets told to Coach to today's log. Several messages in a day build one session,
+   * Adds sets told to Coach to that day's log. Several messages in a day build one session,
    * and repeated exercises extend the same exercise rather than starting a new one.
    */
-  logSets(logged: WorkoutExercise[]) {
-    const today = dayKey();
+  logSets(told: WorkoutExercise[], date = dayKey()): string {
+    const logged = withSetIds(told);
+    // A past day keeps the time of day it was told.
+    const at = Date.now() - (fromKey(dayKey()).getTime() - fromKey(date).getTime());
+    let id = '';
     set((s) => {
-      const existing = s.workouts.find((w) => w.date === today && w.source === 'log' && !w.by);
+      const existing = s.workouts.find((w) => w.date === date && w.source === 'log' && !w.by);
       const merge = (into: WorkoutExercise[]) => {
         const out = into.map((e) => ({ ...e, sets: [...e.sets] }));
         for (const e of logged) {
           const same = out.find((x) => x.name === e.name);
-          if (same) same.sets.push(...e.sets);
-          else out.push({ ...e, sets: [...e.sets] });
+          const fresh = e.sets.filter((x) => !out.some((o) => o.sets.some((y) => y.id === x.id)));
+          if (!fresh.length) continue;
+          if (same) same.sets.push(...fresh);
+          else out.push({ ...e, sets: fresh });
         }
         return out;
       };
       if (existing) {
-        return { workouts: s.workouts.map((w) => (w === existing ? { ...w, finishedAt: Date.now(), exercises: merge(w.exercises) } : w)) };
+        id = existing.id;
+        return { workouts: s.workouts.map((w) => (w === existing ? { ...w, finishedAt: at, exercises: merge(w.exercises) } : w)) };
       }
-      const w: Workout = { id: uid(), date: today, name: 'Logged workout', source: 'log', startedAt: Date.now(), finishedAt: Date.now(), exercises: merge([]) };
+      const w: Workout = { id: uid(), date, name: 'Logged workout', source: 'log', startedAt: at, finishedAt: at, exercises: merge([]) };
+      id = w.id;
       return { workouts: [...s.workouts, w] };
     });
+    return id;
   },
 
   /** Confirm a draft card from Coach: saves the meal/workout and marks the card saved. */
   saveCard(messageId: string) {
     const msg = state.chat.find((m) => m.id === messageId);
     if (!msg?.card || msg.card.saved) return;
-    if (msg.card.kind === 'meal') actions.addMeal(msg.card.meal);
-    else actions.logSets(msg.card.workout.exercises);
+    let card: ChatCard = { ...msg.card, saved: true };
+    if (card.kind === 'meal') actions.addMeal(card.meal);
+    // The card points at the day's log its sets went into.
+    else {
+      // Ids that come from the card, so saving it on two devices gives the same sets.
+      const exercises = withSetIds(card.workout.exercises.map((e, i) => ({ ...e, sets: e.sets.map((x, j) => ({ ...x, id: x.id ?? `${messageId}-${i}-${j}` })) })));
+      card = { ...card, workout: { ...card.workout, exercises, id: actions.logSets(exercises, card.workout.date) } };
+    }
     set((s) => ({
-      chat: s.chat.map((m) => (m.id === messageId && m.card ? { ...m, card: { ...m.card, saved: true } } : m)),
+      chat: s.chat.map((m) => (m.id === messageId ? { ...m, card } : m)),
     }));
+  },
+
+  /** Replaces a Coach card, and the entry it was saved as. False when that entry has since changed. */
+  amendCard(messageId: string, card: ChatCard): boolean {
+    const was = state.chat.find((m) => m.id === messageId)?.card;
+    if (!was || was.kind !== card.kind) return false;
+    const patch: Partial<State> = {};
+    if (was.saved && card.kind === 'meal') {
+      const { meal } = card;
+      patch.meals = state.meals.map((m) => (m.id === meal.id ? { ...meal, editedAt: Date.now() } : m));
+    } else if (was.saved && was.kind === 'workout' && card.kind === 'workout') {
+      // Saved sets were merged into the day's log, so swap exactly the ones this card added.
+      const log = workoutOf(state, was.workout);
+      const moved = card.workout.date !== was.workout.date;
+      card = { ...card, workout: { ...card.workout, exercises: withSetIds(card.workout.exercises) } };
+      const exercises = log && swapSets(log.exercises, was.workout.exercises, moved ? [] : card.workout.exercises);
+      if (!exercises) return false;
+      if (!exercises.length) actions.removeEntry(log.id);
+      else patch.workouts = state.workouts.map((w) => (w === log ? editedLog(w, { ...w, exercises }) : w));
+      if (moved) {
+        set(patch);
+        delete patch.workouts;
+        card = { ...card, workout: { ...card.workout, id: actions.logSets(card.workout.exercises, card.workout.date) } };
+      }
+    }
+    set((s) => ({ ...patch, chat: s.chat.map((m) => (m.id === messageId ? { ...m, card, touched: s.chat.at(-1)?.id, editedAt: Date.now() } : m)) }));
+    return true;
   },
 
   startWorkout() {
@@ -340,12 +569,15 @@ export const actions = {
   saveProfile(profile: Profile) {
     const { goals } = computeTargets(profile);
     const today = dayKey();
+    const known = state.weights.at(-1)?.kg;
     set((s) => ({
       profile,
+      profileAt: Date.now(),
       profileName: profile.name.trim(),
       goals,
       program: buildProgram(profile),
-      weights: [...s.weights.filter((w) => w.date !== today), { date: today, kg: profile.weightKg }],
+      // Only a new number is a weigh-in; saving other answers leaves the history alone.
+      weights: known === profile.weightKg ? s.weights : [...s.weights.filter((w) => w.date !== today), { date: today, kg: profile.weightKg }],
     }));
   },
 

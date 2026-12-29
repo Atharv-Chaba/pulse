@@ -10,11 +10,12 @@ import { Field } from '@/components/form';
 import { Icon, IconName } from '@/components/icon';
 import { Button, Card, IconButton, Row, Screen, T } from '@/components/ui';
 import { GOOGLE_ERRORS, GoogleHealthSetup, GoogleSource } from '@/health/google-setup';
-import { activeProvider, disconnectHealth, finishCloudConnect, syncHealth } from '@/health/sync';
-import { createAppleKey, deleteAppleKey, useAccount } from '@/lib/account';
+import { disconnectHealth, finishCloudConnect, healthProvider, healthProviders, syncHealth } from '@/health/sync';
+import { createAppleKey, deleteAppleKey, refreshUser, useAccount } from '@/lib/account';
 import { ago, fmtMinutes, fmtNum } from '@/lib/dates';
 import { goBack } from '@/lib/nav';
-import { dayKey, isDemo, useStore } from '@/store';
+import { useToday } from '@/lib/today';
+import { isDemo, useStore } from '@/store';
 import { colors, fonts, radius } from '@/theme/tokens';
 
 const SHARED_DATA = {
@@ -56,7 +57,8 @@ function SourceCard({ icon, title, detail, onPress }: { icon: IconName; title: s
 
 export default function ConnectScreen() {
   const link = useStore((s) => s.healthLink);
-  const today = useStore((s) => s.health[dayKey()]);
+  const day = useToday();
+  const today = useStore((s) => s.health[day]);
   const account = useAccount();
   const demo = useStore(isDemo);
   const params = useLocalSearchParams<{ google?: string; reason?: string; setup?: string }>();
@@ -78,6 +80,12 @@ export default function ConnectScreen() {
       });
     }
   }, [params.google]);
+
+  // The upload time lives on the account, so read it again after each Apple Health sync.
+  const appleSync = link?.provider === 'applehealth' ? link.lastSync : null;
+  useEffect(() => {
+    if (appleSync) void refreshUser();
+  }, [appleSync]);
 
   async function makeKey() {
     setError(null);
@@ -101,7 +109,7 @@ export default function ConnectScreen() {
     setBusy(false);
   }
 
-  const provider = activeProvider();
+  const provider = healthProviders[link?.provider ?? ''] ?? healthProvider;
   const expired = !!link?.error && /expired|reconnect/i.test(link.error);
   const notShared = link?.provider === 'googlehealth' ? (account.user?.googleHealthMissing ?? []) : [];
   const lastUpload = account.user?.lastIngestAt;

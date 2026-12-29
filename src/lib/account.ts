@@ -1,5 +1,6 @@
 // Accounts on the client: who is signed in, and keeping this device's data in sync with
 // the server copy. Data stays usable offline; changes upload a moment after they happen.
+import { writeSaved } from '@/store/persist';
 import { useSyncExternalStore } from 'react';
 
 import { getState, isDemo, onLocalChange, sync } from '@/store';
@@ -157,21 +158,32 @@ export function syncState(serverAt?: number): Promise<void> {
   });
 }
 
+/**
+ * Opens an account on this device. One this device already holds opens at once and syncs after.
+ * Otherwise the app waits for the account's data: opening without it would look like a new
+ * account, and finishing setup again would replace the saved plan.
+ */
 async function signedIn(user: AccountUser) {
-  setSnap({ user, status: 'signed-in' });
+  const here = getState().accountId === user.id;
+  setSnap(here ? { user, status: 'signed-in' } : { user });
   stopListening?.();
   stopListening = onLocalChange(schedulePush);
   await inOrder(async () => {
+    let remote: { data: State | null; updatedAt: string | null };
     try {
-      const remote = await api<{ data: State | null; updatedAt: string | null }>('/api/state');
-      serverUpdatedAt = remote.updatedAt;
-      sync.attach(user.id, remote.data);
-      await push();
+      remote = await api<{ data: State | null; updatedAt: string | null }>('/api/state');
     } catch {
-      sync.attach(user.id, null);
+      if (!here) {
+        signedOut();
+        throw new ApiError(0, { message: 'Your data didn’t load. Check your connection and log in again.' });
+      }
       changes++;
-      setSnap({ status: 'offline' });
+      return setSnap({ status: 'offline' });
     }
+    serverUpdatedAt = remote.updatedAt;
+    sync.attach(user.id, remote.data);
+    setSnap({ status: 'signed-in' });
+    await push();
   });
 }
 
@@ -239,11 +251,18 @@ export function continueWithGoogle() {
   window.location.assign('/api/google/login');
 }
 
+/** Signs out, once everything is uploaded: this device's copy is wiped, so nothing may be only here. */
 export async function logOut() {
   clearTimeout(pushTimer);
-  await inOrder(() => push());
-  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  if (changes !== uploaded) await inOrder(() => push());
+  if (snap.user && changes !== uploaded) throw new Error('Not signed out: your latest changes haven’t uploaded yet. Check your connection and try again.');
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch {
+    throw new Error('Not signed out: Pulse can’t be reached. Check your connection and try again.');
+  }
   sync.detach();
+  writeSaved('pulse-setup', ''); // unfinished setup answers
   signedOut();
 }
 

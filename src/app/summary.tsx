@@ -3,14 +3,15 @@ import { Share, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Card, IconButton, Row, Screen, T } from '@/components/ui';
-import { dayKey, fmtNum, longDate } from '@/lib/dates';
+import { fmtNum, longDate } from '@/lib/dates';
 import { totals } from '@/lib/foods';
+import { useToday } from '@/lib/today';
 import { dayTotals, doneSets, useStore, workoutVolume } from '@/store';
 import { colors, fonts } from '@/theme/tokens';
 
 export default function SummaryScreen() {
   const s = useStore((x) => x);
-  const today = dayKey();
+  const today = useToday();
   const eaten = dayTotals(s, today);
   const h = s.health[today];
   // Health readings use 0 for "no data", so nothing burned means the source didn't share it.

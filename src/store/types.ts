@@ -13,9 +13,12 @@ export type Meal = {
   title: string;
   items: FoodItem[];
   source: LogSource;
+  /** Last edit after logging (ms), so a sync keeps the newest version. */
+  editedAt?: number;
 };
 
-export type WorkoutSet = { kg: number; reps: number; done: boolean };
+/** `id`: given to sets told to Coach, so two devices can add to the same day's log. */
+export type WorkoutSet = { kg: number; reps: number; done: boolean; id?: string };
 export type WorkoutExercise = {
   name: string;
   sets: WorkoutSet[];
@@ -39,6 +42,10 @@ export type Workout = {
   source?: 'plan' | 'log';
   /** Set when Claude added it through the connector. */
   by?: 'claude';
+  /** Ids of sets edited out of a Coach log, so a merge doesn't bring them back. */
+  droppedSets?: string[];
+  /** Last edit after logging (ms), so a sync keeps the newest version. */
+  editedAt?: number;
 };
 
 /** One day of data from Apple Health / Health Connect. Sample values until sync is built. */
@@ -71,6 +78,10 @@ export type ChatMessage = {
   role: 'user' | 'coach';
   text?: string;
   card?: ChatCard;
+  /** The last message when this card was last corrected: what "it" means next. */
+  touched?: string;
+  /** Last correction (ms), so a sync keeps the newest version. */
+  editedAt?: number;
 };
 
 export type HealthLink = {
@@ -98,6 +109,10 @@ export type State = {
   activeWorkout: Workout | null;
   /** Last change to activeWorkout (ms): it merges on its own clock, not savedAt. */
   activeAt?: number;
+  /** Last change to the profile, targets and program (ms): they merge on their own clock too. */
+  profileAt?: number;
+  /** Last time a health source was connected or disconnected (ms). */
+  linkAt?: number;
   health: Record<string, DayHealth>;
   waterMl: Record<string, number>;
   weights: { date: string; kg: number }[];

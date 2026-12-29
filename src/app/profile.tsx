@@ -1,5 +1,6 @@
 // Account, the personalised analysis and plan, and links to edit answers or health data.
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -13,6 +14,7 @@ import { isDemo, useStore } from '@/store';
 import { colors } from '@/theme/tokens';
 
 export default function ProfileScreen() {
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const profile = useStore((s) => s.profile);
   const link = useStore((s) => s.healthLink);
   const account = useAccount();
@@ -26,7 +28,8 @@ export default function ProfileScreen() {
 
   function signOut() {
     if (Platform.OS === 'web' && !window.confirm('Sign out of Pulse on this device?')) return;
-    logOut().then(() => router.replace('/welcome'));
+    setSignOutError(null);
+    logOut().then(() => router.replace('/welcome'), (e: Error) => setSignOutError(e.message));
   }
 
   return (
@@ -70,6 +73,7 @@ export default function ProfileScreen() {
                 ? 'This is the demo. Changes stay on this device and are removed when you leave.'
                 : 'Not signed in.'}
         </T>
+        {signOutError && <T accessibilityRole="alert" style={{ color: colors.calories, lineHeight: 20 }}>{signOutError}</T>}
         {account.user && <Button title="Sign out" kind="ghost" onPress={signOut} />}
         {demo && <Button title="Leave the demo" kind="secondary" onPress={leaveDemo} />}
       </Card>

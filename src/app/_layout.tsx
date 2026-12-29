@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { Backdrop } from '@/components/backdrop';
+import { UndoBar } from '@/components/undo';
 import { useHealthAutoSync } from '@/health/sync';
 import { useClaudeSync } from '@/lib/claude';
 import { bootAccount, isSignedIn, useAccount } from '@/lib/account';
@@ -65,6 +66,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="snap" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="log/[id]" />
             <Stack.Screen name="summary" />
             <Stack.Screen name="profile" />
             <Stack.Screen name="connect" />
@@ -75,6 +77,7 @@ export default function RootLayout() {
           {/* Open to everyone: it sends signed-out people to log in, then they come back. */}
           <Stack.Screen name="oauth/consent" />
         </Stack>
+        {signedIn && <UndoBar />}
       </View>
     </ThemeProvider>
   );

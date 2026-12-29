@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "types": [],
+    "skipLibCheck": true,
+    "noCheck": true,
+    "rootDir": "../..",
+    "outDir": "../../../node_modules/.cache/app-test",
+    "paths": { "@/*": ["../../*"] }
+  },
+  "files": ["../coach.ts"]
+}

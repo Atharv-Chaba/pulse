@@ -22,13 +22,15 @@ export function analyzeProgress(s: State, today = dayKey()): Insight[] {
   const out: Insight[] = [];
   const p = s.profile;
 
-  // 1. Consistency
-  if (p) {
-    const done = trainedDays(s, addDays(today, -13)).size;
-    const planned = p.daysPerWeek * 2;
+  // 1. Consistency, once there has been a week to judge
+  const firstLog = [...s.meals, ...s.workouts].reduce((d, x) => (x.date < d ? x.date : d), today);
+  if (p && firstLog <= addDays(today, -6)) {
+    const full = firstLog <= addDays(today, -13);
+    const done = trainedDays(s, addDays(today, full ? -13 : -6)).size;
+    const planned = p.daysPerWeek * (full ? 2 : 1);
     const pct = Math.round((done / planned) * 100);
     out.push({
-      title: `Consistency: ${done} of ${planned} sessions in 2 weeks`,
+      title: `Consistency: ${done} of ${planned} sessions in ${full ? '2 weeks' : 'a week'}`,
       detail:
         pct >= 80
           ? 'Right on plan. Consistency drives results more than any single workout.'

@@ -8,7 +8,8 @@ import { Icon } from '@/components/icon';
 import { Button, Card, Row, T } from '@/components/ui';
 import { claudeError, copyAndOpenClaude, imageUrl, PHOTO_PROMPT, removePhoto, useClaude, WaitingPhoto } from '@/lib/claude';
 import { confirmThen } from '@/lib/confirm';
-import { dayKey, fromKey } from '@/lib/dates';
+import { fromKey } from '@/lib/dates';
+import { useToday } from '@/lib/today';
 import { colors, radius } from '@/theme/tokens';
 
 /** One result line under an action: errors in the warning colour. */
@@ -49,7 +50,8 @@ export function ProcessPhotosButton() {
 
 function PhotoRow({ photo, first }: { photo: WaitingPhoto; first: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | string>('idle');
-  const day = photo.date === dayKey() ? '' : `${fromKey(photo.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, `;
+  const today = useToday();
+  const day = photo.date === today ? '' : `${fromKey(photo.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, `;
 
   function remove() {
     confirmThen('Remove this photo?', 'Claude won’t see it, and it’s deleted from Pulse.', 'Remove', () => {

@@ -20,18 +20,21 @@ function num(v: unknown, max: number) {
 
 type DayIn = Record<string, unknown>;
 
+const whole = (n: number | null) => (n === null ? null : Math.round(n));
+
+/** One uploaded day. Null means the field wasn't sent, so what's stored stays. */
 function parseDay(d: DayIn, fallbackDate: string) {
   const date = typeof d.date === 'string' && DAY_RE.test(d.date.trim()) ? d.date.trim() : fallbackDate;
   const sleepMin = num(d.sleepMin, 1440) ?? (num(d.sleepHours, 24) !== null ? num(d.sleepHours, 24)! * 60 : null);
   return {
     date,
-    steps: Math.round(num(d.steps, 200000) ?? 0),
-    activeKcal: Math.round(num(d.activeKcal, 20000) ?? 0),
-    restingKcal: Math.round(num(d.restingKcal, 10000) ?? 0),
-    sleepMin: Math.round(sleepMin ?? 0),
-    hrv: Math.round(num(d.hrv, 500) ?? 0),
-    restingHr: Math.round(num(d.restingHr, 250) ?? 0),
-    weightKg: num(d.weightKg, 500),
+    steps: whole(num(d.steps, 200000)),
+    activeKcal: whole(num(d.activeKcal, 20000)),
+    restingKcal: whole(num(d.restingKcal, 10000)),
+    sleepMin: whole(sleepMin),
+    hrv: whole(num(d.hrv, 500)),
+    restingHr: whole(num(d.restingHr, 250)),
+    weightKg: num(d.weightKg, 500) || null,
   };
 }
 
@@ -49,14 +52,15 @@ async function ingest(req: Request) {
   const saved: string[] = [];
   for (const raw of list) {
     const d = parseDay(raw, today);
+    // Steps and calories can truly be 0. Sleep, HRV and heart rate can't: there it means no reading.
     await sql`
       INSERT INTO health_days (user_id, date, source, steps, active_kcal, resting_kcal, sleep_min, hrv, resting_hr, weight_kg, updated_at)
-      VALUES (${userId}, ${d.date}, 'applehealth', ${d.steps}, ${d.activeKcal}, ${d.restingKcal}, ${d.sleepMin}, ${d.hrv}, ${d.restingHr}, ${d.weightKg}, now())
+      VALUES (${userId}, ${d.date}, 'applehealth', ${d.steps ?? 0}, ${d.activeKcal ?? 0}, ${d.restingKcal ?? 0}, ${d.sleepMin ?? 0}, ${d.hrv ?? 0}, ${d.restingHr ?? 0}, ${d.weightKg}, now())
       ON CONFLICT (user_id, date) DO UPDATE SET
         source = 'applehealth',
-        steps = EXCLUDED.steps,
-        active_kcal = EXCLUDED.active_kcal,
-        resting_kcal = EXCLUDED.resting_kcal,
+        steps = COALESCE(${d.steps}::int, health_days.steps),
+        active_kcal = COALESCE(${d.activeKcal}::int, health_days.active_kcal),
+        resting_kcal = COALESCE(${d.restingKcal}::int, health_days.resting_kcal),
         sleep_min = CASE WHEN EXCLUDED.sleep_min > 0 THEN EXCLUDED.sleep_min ELSE health_days.sleep_min END,
         hrv = CASE WHEN EXCLUDED.hrv > 0 THEN EXCLUDED.hrv ELSE health_days.hrv END,
         resting_hr = CASE WHEN EXCLUDED.resting_hr > 0 THEN EXCLUDED.resting_hr ELSE health_days.resting_hr END,

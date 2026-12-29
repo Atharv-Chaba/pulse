@@ -26,6 +26,7 @@ const SESSIONS: Record<string, { name: string; focus: string; slots: Pattern[] }
 };
 
 const SPLITS: Record<number, string[]> = {
+  1: ['fullA'],
   2: ['fullA', 'fullB'],
   3: ['fullA', 'fullB', 'fullC'],
   4: ['upper', 'lower', 'upper', 'lower'],
@@ -154,7 +155,7 @@ export function buildProgram(p: Profile): Template[] {
 
   const equip = new Set<Equip>(p.equipment);
   const yogaDays = p.styles.includes('yoga') ? (days >= 5 ? 2 : 1) : 0;
-  const strengthDays = Math.max(2, days - yogaDays);
+  const strengthDays = days - yogaDays;
   const usedWeek = new Map<string, number>();
   const program = SPLITS[strengthDays].map((key) => strengthSession(key, p, equip, usedWeek));
   // Repeated day types (Upper/Lower ×2, PPL ×2) get a "B" label.

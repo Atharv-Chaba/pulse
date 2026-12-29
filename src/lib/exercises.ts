@@ -1,5 +1,6 @@
 // Exercise library: what each movement trains, what it needs, and how it progresses.
 // The plan generator picks from here; the log parser matches names and aliases here.
+import { aliasFinder } from './foods';
 import type { Equip, Style } from './profile';
 
 export type Muscle = 'chest' | 'back' | 'shoulders' | 'quads' | 'hamstrings' | 'glutes' | 'biceps' | 'triceps' | 'core' | 'calves';
@@ -71,7 +72,7 @@ export const EXERCISES: Exercise[] = [
   { name: 'Barbell Bench Press', aliases: ['bench', 'bench press', 'barbell bench', 'flat bench'], pattern: 'push_h', muscles: ['chest', 'triceps', 'shoulders'], kind: 'load', styles: G, equipment: ['barbell', 'bench', 'rack'], level: 2 },
   { name: 'Incline Bench Press', aliases: ['incline bench', 'incline bench press', 'incline barbell'], pattern: 'push_h', muscles: ['chest', 'shoulders', 'triceps'], kind: 'load', styles: G, equipment: ['barbell', 'bench', 'rack'], level: 2 },
   { name: 'Dumbbell Bench Press', aliases: ['db bench', 'dumbbell bench', 'dumbbell bench press', 'dumbbell press'], pattern: 'push_h', muscles: ['chest', 'triceps', 'shoulders'], kind: 'load', styles: GH, equipment: ['dumbbells', 'bench'], level: 1 },
-  { name: 'Incline DB Press', aliases: ['incline db press', 'incline dumbbell press', 'incline db'], pattern: 'push_h', muscles: ['chest', 'shoulders', 'triceps'], kind: 'load', styles: GH, equipment: ['dumbbells', 'bench'], level: 1 },
+  { name: 'Incline DB Press', aliases: ['incline db press', 'incline dumbbell press', 'incline dumbbell bench', 'incline dumbbell bench press', 'incline db bench', 'incline db'], pattern: 'push_h', muscles: ['chest', 'shoulders', 'triceps'], kind: 'load', styles: GH, equipment: ['dumbbells', 'bench'], level: 1 },
   { name: 'Dumbbell Floor Press', aliases: ['floor press', 'dumbbell floor press'], pattern: 'push_h', muscles: ['chest', 'triceps'], kind: 'load', styles: ['home'], equipment: ['dumbbells'], level: 1 },
   { name: 'Incline Push-up', aliases: ['incline push up', 'incline pushup', 'incline push-up'], pattern: 'push_h', muscles: ['chest', 'triceps'], kind: 'bodyweight', styles: CAL, equipment: [], level: 1, next: 'Push-up' },
   { name: 'Push-up', aliases: ['push up', 'push ups', 'pushup', 'pushups', 'push-up', 'push-ups'], pattern: 'push_h', muscles: ['chest', 'triceps', 'shoulders'], kind: 'bodyweight', styles: ALL, equipment: [], level: 1, next: 'Diamond Push-up' },
@@ -133,16 +134,13 @@ export function exerciseByName(name: string): Exercise | undefined {
   return byName.get(name);
 }
 
+/** Every exercise named in a lowercase text, with where it is. */
+export const findExercises = aliasFinder(EXERCISES, (e) => [e.name, ...e.aliases]);
+
 /** Longest alias contained in the text, so "incline bench" beats "bench". */
 export function matchExercise(text: string): Exercise | undefined {
-  const s = ` ${text.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ')} `;
-  let best: { ex: Exercise; len: number } | undefined;
-  for (const ex of EXERCISES) {
-    for (const alias of [ex.name.toLowerCase(), ...ex.aliases]) {
-      if (s.includes(` ${alias} `) && (!best || alias.length > best.len)) best = { ex, len: alias.length };
-    }
-  }
-  return best?.ex;
+  const hits = findExercises(text.toLowerCase());
+  return hits.sort((a, b) => b.end - b.start - (a.end - a.start))[0]?.of;
 }
 
 export const unitOf = (ex: Exercise | undefined) => (ex?.kind === 'hold' ? 'sec' : ex?.kind === 'flow' ? 'min' : 'reps');

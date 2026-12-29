@@ -1,15 +1,18 @@
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Animated, Platform, Pressable, View } from 'react-native';
 
+import { Amount } from '@/components/amount';
 import { Icon } from '@/components/icon';
+import { removeWithUndo } from '@/components/undo';
 import { Bar, Button, Card, Row, Screen, T } from '@/components/ui';
-import { confirmThen } from '@/lib/confirm';
 import { fmtNum, fromKey } from '@/lib/dates';
 import { actions, doneSets, previousSetsFor, upNext, useStore, workoutVolume } from '@/store';
 import { templateExercises } from '@/store/templates';
 import { exerciseByName } from '@/lib/exercises';
-import type { Workout } from '@/store/types';
+import { readSaved, writeSaved } from '@/store/persist';
+import type { Workout, WorkoutExercise } from '@/store/types';
 import { colors, fonts, radius } from '@/theme/tokens';
 
 const REST_SECONDS = 90;
@@ -18,25 +21,135 @@ function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [active]);
   return now;
 }
 
-const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, sec) % 60).padStart(2, '0')}`;
+/** The running rest, kept on this device so a reload doesn't lose it. */
+type Rest = { workout: string; until: number };
+const REST_KEY = 'pulse-rest-v1';
 
-function Stepper({ value, onDec, onInc, label }: { value: string; onDec: () => void; onInc: () => void; label: string }) {
+function savedRest(): Rest | null {
+  try {
+    return JSON.parse(readSaved(REST_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+function useRest() {
+  const [rest, setRest] = useState(savedRest);
+  const change = (next: Rest | null) => {
+    setRest(next);
+    writeSaved(REST_KEY, JSON.stringify(next));
+  };
+  return [rest, change] as const;
+}
+
+const mmss = (sec: number) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.max(0, sec) % 60).padStart(2, '0')}`;
+
+const UNIT = { reps: { step: 1, title: 'Reps', short: '' }, sec: { step: 5, title: 'Seconds', short: ' s' }, min: { step: 5, title: 'Minutes', short: ' min' } } as const;
+
+/** Writes a typed value. The store only adds, so this goes through zero to land on the exact number. */
+function putValue(ei: number, si: number, field: 'kg' | 'reps', from: number, to: number) {
+  actions.adjustSet(ei, si, field, -from);
+  actions.adjustSet(ei, si, field, to);
+}
+
+/** Set by set entry for one exercise. The set being done is open to edit; tap another to open it instead. */
+function Sets({ exercise: e, ei, prev, onDone }: { exercise: WorkoutExercise; ei: number; prev: WorkoutExercise['sets']; onDone: (si: number) => void }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  // Later sets that had the same weight when this one was opened. Fixed then, so typing "60"
+  // over "100" can't pick up a set planned at 6 on the way.
+  const [follow, setFollow] = useState<{ si: number; sets: number[] } | null>(null);
+  const unit = e.unit ?? 'reps';
+  const u = UNIT[unit];
+  // Weight only for loaded lifts; holds and yoga count seconds or minutes.
+  const weighted = exerciseByName(e.name)?.kind === 'load' || e.sets.some((x) => x.kg > 0);
+  const show = (x: { kg: number; reps: number }) => (weighted ? `${x.kg} kg × ${x.reps}${u.short}` : `${x.reps}${u.short || ' reps'}`);
+  const open = picked ?? e.sets.findIndex((x) => !x.done);
+
+  function setWeight(si: number, kg: number) {
+    const from = e.sets[si].kg;
+    if (kg === from) return;
+    const sets = follow?.si === si ? follow.sets : e.sets.flatMap((x, j) => (j > si && !x.done && x.kg === from ? [j] : []));
+    setFollow({ si, sets });
+    for (const j of [si, ...sets]) if (j === si || (!e.sets[j].done && e.sets[j].kg === from)) putValue(ei, j, 'kg', from, kg);
+  }
+  function openSet(si: number | null) {
+    setPicked(si);
+    setFollow(null);
+  }
+
   return (
-    <Row gap={2}>
-      <Pressable accessibilityLabel={`Less ${label}`} onPress={onDec} hitSlop={4} style={{ width: 22, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="minus" size={14} color={colors.muted} />
+    <>
+      {e.sets.map((x, si) => {
+        const last = prev[si] ? `Last ${show(prev[si])}` : '';
+        const check = (
+          <DoneCheck
+            done={x.done}
+            label={`Set ${si + 1} done`}
+            onPress={() => {
+              actions.toggleSet(ei, si);
+              openSet(null);
+              if (!x.done) onDone(si);
+            }}
+          />
+        );
+        const row = { backgroundColor: x.done ? colors.doneRow : colors.surface2, borderRadius: radius.inner, paddingHorizontal: 4, paddingVertical: 4 } as const;
+        if (si !== open)
+          return (
+            <Row key={si} style={row}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Edit set ${si + 1}, ${show(x)}`}
+                onPress={() => openSet(si)}
+                style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <T v="number" style={{ width: 24, textAlign: 'center', color: colors.muted }}>{si + 1}</T>
+                <T v="number" style={{ flex: 1 }}>{show(x)}</T>
+              </Pressable>
+              {check}
+            </Row>
+          );
+        return (
+          <View key={si} style={[row, { gap: 8, paddingBottom: 10, borderWidth: 1, borderColor: colors.accent, padding: 3 }]}>
+            <Row>
+              <T v="number" style={{ width: 24, textAlign: 'center' }}>{si + 1}</T>
+              <T v="small" style={{ flex: 1, fontSize: 13 }}>{last}</T>
+              {check}
+            </Row>
+            <Row gap={10} style={{ flexWrap: 'wrap', paddingHorizontal: 6 }}>
+              {weighted && (
+                <View style={{ flex: 1, minWidth: 136, gap: 4 }}>
+                  <T v="small" style={{ textAlign: 'center' }}>Weight, kg</T>
+                  <Amount label={`Set ${si + 1} weight`} unit="kg" value={x.kg} step={2.5} max={1000} onChange={(kg) => setWeight(si, kg)} style={{ width: '100%' }} />
+                </View>
+              )}
+              <View style={{ flex: 1, minWidth: 136, gap: 4 }}>
+                <T v="small" style={{ textAlign: 'center' }}>{u.title}</T>
+                <Amount label={`Set ${si + 1} ${unit}`} value={x.reps} step={u.step} max={3600} onChange={(n) => putValue(ei, si, 'reps', x.reps, Math.round(n))} style={{ width: '100%' }} />
+              </View>
+            </Row>
+          </View>
+        );
+      })}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          actions.addSet(ei);
+          setFollow(null);
+        }}
+        style={{ height: 44, borderRadius: radius.inner, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' }}>
+        <T style={{ color: colors.textSoft, fontFamily: fonts.semibold, fontSize: 13 }}>+ Add set</T>
       </Pressable>
-      <T v="number" style={{ minWidth: 36, textAlign: 'center' }}>{value}</T>
-      <Pressable accessibilityLabel={`More ${label}`} onPress={onInc} hitSlop={4} style={{ width: 22, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="plus" size={14} color={colors.muted} />
-      </Pressable>
-    </Row>
+    </>
   );
 }
 
@@ -52,8 +165,8 @@ function DoneCheck({ done, label, onPress }: { done: boolean; label: string; onP
     <Pressable accessibilityRole="checkbox" aria-checked={done} accessibilityLabel={label} onPress={onPress} hitSlop={4}>
       <Animated.View
         style={{
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           borderRadius: radius.inner - 4,
           alignItems: 'center',
           justifyContent: 'center',
@@ -68,7 +181,7 @@ function DoneCheck({ done, label, onPress }: { done: boolean; label: string; onP
   );
 }
 
-/** A finished workout: tap for its exercises and to remove it. */
+/** A finished workout: tap for its exercises, to edit or to delete it. */
 function PastWorkout({ w }: { w: Workout }) {
   const [open, setOpen] = useState(false);
   return (
@@ -95,7 +208,10 @@ function PastWorkout({ w }: { w: Workout }) {
               );
             })}
           </View>
-          <Button title="Remove workout" kind="ghost" onPress={() => confirmThen(`Remove ${w.name}?`, 'Its sets no longer count toward your progress.', 'Remove', () => actions.removeEntry(w.id))} />
+          <Row gap={10}>
+            <Button title="Delete" kind="ghost" onPress={() => removeWithUndo(w)} style={{ flex: 1 }} />
+            <Button title="Edit" kind="secondary" onPress={() => router.push({ pathname: '/log/[id]', params: { id: w.id } })} style={{ flex: 1 }} />
+          </Row>
         </>
       )}
     </Card>
@@ -105,7 +221,7 @@ function PastWorkout({ w }: { w: Workout }) {
 export default function TrainScreen() {
   const s = useStore((x) => x);
   const w = s.activeWorkout;
-  const [restUntil, setRestUntil] = useState<number | null>(null);
+  const [resting, setRest] = useRest();
   // The exercise the user opened by hand; otherwise the first one with sets left.
   const [opened, setOpened] = useState<number | null>(null);
   const now = useNow(!!w);
@@ -143,21 +259,24 @@ export default function TrainScreen() {
 
   const total = w.exercises.reduce((n, e) => n + e.sets.length, 0);
   const done = doneSets(w);
-  const elapsed = Math.floor((now - (w.startedAt ?? now)) / 1000);
+  const elapsed = Math.max(0, Math.floor((now - (w.startedAt ?? now)) / 1000));
   const complete = (i: number) => w.exercises[i].sets.every((x) => x.done);
   const firstOpen = w.exercises.findIndex((_, i) => !complete(i));
   const current = opened !== null && opened < w.exercises.length ? opened : firstOpen === -1 ? w.exercises.length - 1 : firstOpen;
-  const rest = restUntil ? Math.ceil((restUntil - now) / 1000) : 0;
+  const workoutId = w.id;
+  const until = resting?.workout === workoutId ? resting.until : 0;
+  const rest = Math.floor((until - now) / 1000);
+  const extendRest = (sec: number) => setRest({ workout: workoutId, until: until + sec * 1000 });
 
   function finish() {
     if (Platform.OS === 'web') {
-      if (window.confirm(`Finish workout? ${done} of ${total} sets done.`)) { actions.finishWorkout(); setRestUntil(null); setOpened(null); }
+      if (window.confirm(`Finish workout? ${done} of ${total} sets done.`)) { actions.finishWorkout(); setRest(null); setOpened(null); }
       return;
     }
     Alert.alert('Finish workout?', `${done} of ${total} sets done.`, [
       { text: 'Keep going', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: () => actions.discardWorkout() },
-      { text: 'Finish', onPress: () => { actions.finishWorkout(); setRestUntil(null); setOpened(null); } },
+      { text: 'Finish', onPress: () => { actions.finishWorkout(); setRest(null); setOpened(null); } },
     ]);
   }
 
@@ -176,11 +295,6 @@ export default function TrainScreen() {
         if (ei !== current) return null;
         const muscles = exerciseByName(e.name)?.muscles.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ');
         const prev = previousSetsFor(s, e.name);
-        const unit = e.unit ?? 'reps';
-        // Weight column only for loaded lifts; holds and yoga count seconds or minutes.
-        const weighted = exerciseByName(e.name)?.kind === 'load' || e.sets.some((x) => x.kg > 0);
-        const step = unit === 'reps' ? 1 : 5;
-        const fmtPrev = (p: { kg: number; reps: number }) => (weighted ? `${p.kg}×${p.reps}` : `${p.reps}${unit === 'reps' ? '' : unit === 'sec' ? 's' : 'm'}`);
         return (
           <Card key={ei} style={{ gap: 8 }}>
             <View style={{ gap: 4, paddingBottom: 4 }}>
@@ -189,53 +303,33 @@ export default function TrainScreen() {
               {!!muscles && <T style={{ fontSize: 13, color: colors.textSoft }}>{muscles}</T>}
               {!!e.note && <T v="small" style={{ color: colors.textSoft }}>{e.note}</T>}
             </View>
-            <Row style={{ paddingHorizontal: 4 }}>
-              <T v="label" style={{ width: 28 }}>SET</T>
-              <T v="label" style={{ flex: 1 }}>LAST</T>
-              {weighted && <T v="label" style={{ width: 80, textAlign: 'center' }}>KG</T>}
-              <T v="label" style={{ width: 80, textAlign: 'center' }}>{unit === 'reps' ? 'REPS' : unit === 'sec' ? 'SEC' : 'MIN'}</T>
-              <View style={{ width: 40 }} />
-            </Row>
-            {e.sets.map((x, si) => (
-              <Row key={si} style={{ backgroundColor: x.done ? colors.doneRow : colors.surface2, borderRadius: radius.inner, paddingHorizontal: 4, paddingVertical: 4 }}>
-                <T v="number" style={{ width: 28, textAlign: 'center' }}>{si + 1}</T>
-                <T v="small" numberOfLines={1} style={{ flex: 1, fontSize: 12 }}>{prev[si] ? fmtPrev(prev[si]) : '—'}</T>
-                {weighted && (
-                  <Stepper label="weight" value={String(x.kg)} onDec={() => actions.adjustSet(ei, si, 'kg', -2.5)} onInc={() => actions.adjustSet(ei, si, 'kg', 2.5)} />
-                )}
-                <Stepper label={unit} value={String(x.reps)} onDec={() => actions.adjustSet(ei, si, 'reps', -step)} onInc={() => actions.adjustSet(ei, si, 'reps', step)} />
-                <DoneCheck
-                  done={x.done}
-                  label={`Set ${si + 1} done`}
-                  onPress={() => {
-                    actions.toggleSet(ei, si);
-                    if (!x.done) {
-                      // Last set done: move on to the next unfinished exercise.
-                      if (e.sets.every((y, j) => j === si || y.done)) setOpened(null);
-                      else setOpened(ei);
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      setRestUntil(Date.now() + REST_SECONDS * 1000);
-                    }
-                  }}
-                />
-              </Row>
-            ))}
-            <Pressable onPress={() => actions.addSet(ei)} style={{ height: 40, borderRadius: radius.inner, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' }}>
-              <T style={{ color: colors.textSoft, fontFamily: fonts.semibold, fontSize: 13 }}>+ Add set</T>
-            </Pressable>
+            <Sets
+              key={w.id}
+              exercise={e}
+              ei={ei}
+              prev={prev}
+              onDone={(si) => {
+                // Last set done: move on to the next unfinished exercise.
+                setOpened(e.sets.every((y, j) => j === si || y.done) ? null : ei);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                setRest({ workout: w.id, until: Date.now() + REST_SECONDS * 1000 });
+              }}
+            />
           </Card>
         );
       })}
 
       {rest > 0 && (
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
-          <View style={{ flex: 1 }}>
+        <Card style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
+          <View style={{ flexGrow: 1, minWidth: 76 }}>
             <T v="small">Rest</T>
             <T v="display">{mmss(rest)}</T>
           </View>
-          <Button title="−15s" kind="ghost" onPress={() => setRestUntil((r) => (r ?? Date.now()) - 15000)} />
-          <Button title="+15s" kind="ghost" onPress={() => setRestUntil((r) => (r ?? Date.now()) + 15000)} />
-          <Button title="Skip" kind="secondary" onPress={() => setRestUntil(null)} />
+          <Row>
+            <Button title="−15s" kind="ghost" onPress={() => extendRest(-15)} />
+            <Button title="+15s" kind="ghost" onPress={() => extendRest(15)} />
+            <Button title="Skip" kind="secondary" onPress={() => setRest(null)} />
+          </Row>
         </Card>
       )}
 
@@ -270,7 +364,7 @@ export default function TrainScreen() {
           onPress={() => {
             if (window.confirm('Discard this workout? Its sets won’t be saved.')) {
               actions.discardWorkout();
-              setRestUntil(null);
+              setRest(null);
               setOpened(null);
             }
           }}

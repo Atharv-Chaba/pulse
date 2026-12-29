@@ -121,7 +121,9 @@ export function computeTargets(p: Profile): Targets {
   const bmr = known ? 370 + 21.6 * body.leanKg : 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === 'male' ? 5 : -161);
   const tdee = bmr * ACTIVITY_FACTOR[p.activity];
 
-  const rate = weeklyRate(p.goal, p, body.bodyFat ?? 20);
+  // Never plan weight loss for someone already under a healthy weight.
+  const light = p.weightKg < healthyKg(p.heightCm);
+  const rate = p.goal === 'lose_fat' && light ? 0 : weeklyRate(p.goal, p, body.bodyFat ?? 20);
   let kcal = tdee + (rate * p.weightKg * 7700) / 7;
   if (p.goal === 'recomp') kcal = tdee * 0.95;
   // Never more than a 25% deficit, and never below a safe floor.
@@ -155,7 +157,9 @@ export function computeTargets(p: Profile): Targets {
   const reasons: Targets['reasons'] = [
     { text: `Resting burn ${Math.round(bmr)} kcal, about ${Math.round(tdee)} kcal a day with your activity.`, source: known ? 'katch' : 'mifflin' },
   ];
-  if (p.goal === 'lose_fat') reasons.push({ text: `Aiming to lose about ${Math.abs(weeklyChangeKg).toFixed(2)} kg a week (under 1% of body weight) to keep muscle.`, source: 'lossRate' });
+  if (p.goal === 'lose_fat' && light) reasons.push({ text: 'You’re already under the healthy weight range for your height, so this target holds your weight instead of cutting.', source: 'lossRate' });
+  else if (p.goal === 'lose_fat' && weeklyChangeKg > -0.05) reasons.push({ text: `${kcal} kcal is the lowest target Pulse sets, and it’s about what you burn. Moving more is the safer way to lose weight from here.`, source: 'lossRate' });
+  else if (p.goal === 'lose_fat') reasons.push({ text: `Aiming to lose about ${Math.abs(weeklyChangeKg).toFixed(2)} kg a week (under 1% of body weight) to keep muscle.`, source: 'lossRate' });
   if (p.goal === 'build_muscle') reasons.push({ text: `A small surplus for about ${weeklyChangeKg.toFixed(2)} kg a week: enough to grow, little extra fat.`, source: 'gainRate' });
   if (p.goal === 'gain_weight') reasons.push({ text: `A surplus for about ${weeklyChangeKg.toFixed(2)} kg a week of weight gain.`, source: 'gainRate' });
   if (p.goal === 'recomp') reasons.push({ text: 'Slightly below maintenance with high protein and hard training.', source: 'recomp' });
@@ -165,6 +169,9 @@ export function computeTargets(p: Profile): Targets {
 
   return { bmr: Math.round(bmr), tdee: Math.round(tdee), goals, weeklyChangeKg, weeksToTarget, reasons };
 }
+
+/** The lowest healthy weight for a height (BMI 18.5), in whole kg. */
+export const healthyKg = (heightCm: number) => Math.ceil(18.5 * (heightCm / 100) ** 2);
 
 /** Weekly hard-set target per muscle for the user's goal. */
 export function weeklySetTarget(goal: GoalKind): [number, number] {

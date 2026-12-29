@@ -189,7 +189,7 @@ export function Button({
             : null),
         }}>
         {icon}
-        <Text style={{ fontFamily: kind === 'primary' ? fonts.bold : fonts.semibold, fontSize: kind === 'primary' ? 16 : 15, color: fg }}>{title}</Text>
+        <Text style={{ fontFamily: kind === 'primary' ? fonts.bold : fonts.semibold, fontSize: kind === 'primary' ? 16 : 15, color: fg, textAlign: 'center' }}>{title}</Text>
       </Pressable>
     </Animated.View>
   );

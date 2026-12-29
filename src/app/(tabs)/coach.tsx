@@ -13,7 +13,7 @@ import { Card, IconButton, Row, ScreenBase, T, useTabBarSpace } from '@/componen
 import { copyAndOpenClaude, useClaude } from '@/lib/claude';
 import { replyTo } from '@/lib/coach';
 import { uid } from '@/lib/dates';
-import { actions, isDemo, useStore } from '@/store';
+import { actions, isDemo, useStore, workoutOf } from '@/store';
 import type { ChatMessage } from '@/store/types';
 import { colors, fonts } from '@/theme/tokens';
 
@@ -24,10 +24,19 @@ const QUESTIONS = [
 ];
 
 function Bubble({ m }: { m: ChatMessage }) {
-  if (m.card?.kind === 'meal')
-    return <MealCard meal={m.card.meal} saved={m.card.saved} onSave={() => { actions.saveCard(m.id); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }} />;
-  if (m.card?.kind === 'workout')
-    return <WorkoutCard workout={m.card.workout} saved={m.card.saved} onSave={() => { actions.saveCard(m.id); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }} />;
+  const card = m.card;
+  // A saved card shows the entry as it is now, so edits made anywhere appear here too.
+  const meal = useStore((s) => (card?.kind === 'meal' && card.saved ? s.meals.find((x) => x.id === card.meal.id) : undefined));
+  const workout = useStore((s) => (card?.kind === 'workout' && card.saved ? workoutOf(s, card.workout) : undefined));
+  const save = () => {
+    actions.saveCard(m.id);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+  const edit = (id: string) => router.push({ pathname: '/log/[id]', params: { id } });
+  if (card?.kind === 'meal')
+    return <MealCard meal={meal ?? card.meal} saved={card.saved} gone={card.saved && !meal} onSave={save} onEdit={() => meal && edit(meal.id)} />;
+  if (card?.kind === 'workout')
+    return <WorkoutCard workout={card.workout} saved={card.saved} gone={card.saved && (!workout || !card.workout.exercises.length)} onSave={save} onEdit={() => workout && edit(workout.id)} />;
   if (m.role === 'user')
     return (
       <View style={{ alignSelf: 'flex-end', maxWidth: '82%', backgroundColor: colors.bubble, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 12 }}>
@@ -38,14 +47,14 @@ function Bubble({ m }: { m: ChatMessage }) {
 }
 
 /** Sample questions: a tap copies one and opens Claude, or opens setup when it isn't ready. */
-function AskClaude({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+function AskClaude({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const { status, ready } = useClaude();
   const demo = useStore(isDemo);
   const [note, setNote] = useState<string | null>(null);
 
   if (!open)
     return (
-      <Pressable accessibilityRole="button" onPress={onOpen}>
+      <Pressable accessibilityRole="button" aria-expanded={false} onPress={onToggle}>
         <Card tone="coach" style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingVertical: 10 }}>
           <Icon name="sparkle" size={18} color={colors.accent} />
           <T v="strong" style={{ flex: 1 }}>Ask Claude a question</T>
@@ -55,7 +64,15 @@ function AskClaude({ open, onOpen }: { open: boolean; onOpen: () => void }) {
     );
   return (
     <Card tone="coach" style={{ gap: 4 }}>
-      <T v="h2">Ask Claude</T>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close Ask Claude"
+        aria-expanded
+        onPress={onToggle}
+        style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, marginTop: -8 }}>
+        <T v="h2" style={{ flex: 1 }}>Ask Claude</T>
+        <Icon name="up" size={18} color={colors.muted} />
+      </Pressable>
       <T style={{ fontSize: 13, lineHeight: 19, color: colors.coachText }}>
         {ready
           ? 'Tap a question to copy it and open Claude, which answers from your Pulse data.'
@@ -126,7 +143,7 @@ export default function CoachScreen() {
             if (Platform.OS === 'web') list.current?.scrollToOffset({ offset: height, animated: false });
             else list.current?.scrollToEnd({ animated: true });
           }}
-          ListFooterComponent={<AskClaude open={asking} onOpen={() => setAsking(true)} />}
+          ListFooterComponent={<AskClaude open={asking} onToggle={() => setAsking((x) => !x)} />}
         />
 
         <Row style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: tabSpace }}>
